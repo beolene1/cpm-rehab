@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-ssr/
+build/
+*.local
+__pycache__/
+*.pyc
+.DS_Store
+Icon?
+.vscode/*
+!.vscode/extensions.json
+.idea/

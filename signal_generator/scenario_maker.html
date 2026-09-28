@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CPM Scenario Maker</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --text: #1d2330; --muted: #6b7280; --grid: #e5e7eb;
+    --accent: #2563eb; --plate: #2563eb; --arm: #d97706; --torso: #059669;
+    --ok: #059669; --warn: #d97706; --bad: #dc2626;
+    --ev-arm_detach: rgba(217, 119, 6, .13); --ev-torso_comp: rgba(124, 58, 237, .12);
+    --ev-sensor_fault: rgba(220, 38, 38, .12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111418; --panel: #1a1f26; --text: #e6e9ee; --muted: #8b95a5; --grid: #2a313b;
+      --accent: #60a5fa; --plate: #60a5fa; --arm: #fbbf24; --torso: #34d399;
+      --ok: #34d399; --warn: #fbbf24; --bad: #f87171;
+      --ev-arm_detach: rgba(251, 191, 36, .14); --ev-torso_comp: rgba(167, 139, 250, .16);
+      --ev-sensor_fault: rgba(248, 113, 113, .16);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--text);
+         font: 14px/1.4 system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  h1 { font-size: 18px; margin: 0 auto 0 0; }
+  h1 small { font-weight: 400; color: var(--muted); font-size: 13px; }
+  h2 { font-size: 13px; margin: 0 0 10px; color: var(--muted); font-weight: 600;
+       text-transform: uppercase; letter-spacing: .04em; }
+  input, select, button { font: inherit; padding: 4px 8px; border-radius: 6px;
+       border: 1px solid var(--grid); background: var(--panel); color: var(--text); }
+  input[type=number] { width: 80px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.active { outline: 2px solid var(--accent); outline-offset: 1px; font-weight: 600; }
+  .panel { background: var(--panel); border: 1px solid var(--grid); border-radius: 10px; padding: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 12px; }
+  #chart { width: 100%; height: 300px; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 6px; color: var(--muted); font-size: 12px; }
+  .legend .line::before { content: ""; display: inline-block; width: 12px; height: 3px;
+       margin-right: 5px; vertical-align: middle; background: var(--c); }
+  .legend .band::before { content: ""; display: inline-block; width: 12px; height: 10px;
+       margin-right: 5px; vertical-align: middle; background: var(--c); border-radius: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .form { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
+  .form label { color: var(--muted); }
+  .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 3px 4px 3px 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--grid); color: var(--muted); }
+  .chip.now { border-color: var(--accent); color: var(--text); font-weight: 600; }
+  .badge { font-size: 12px; padding: 1px 8px; border-radius: 99px; color: #fff; background: var(--muted); }
+  .OK { background: var(--ok); } .WEAK, .STRONG { background: var(--warn); } .NA { background: var(--bad); }
+  #conn.on { background: var(--ok); } #conn.off { background: var(--bad); }
+  .vals { display: grid; grid-template-columns: auto auto 1fr; gap: 4px 10px; align-items: center;
+       font-variant-numeric: tabular-nums; }
+  .vals b { font-size: 18px; }
+  .vals span.m { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CPM Scenario Maker <small>test control panel</small></h1>
+  <span id="clients" class="hint"></span>
+  <span id="conn" class="badge off">disconnected</span>
+  <input id="url" value="ws://127.0.0.1:8765/control" size="28">
+  <button id="connect">Connect</button>
+</header>
+
+<div class="panel">
+  <div class="legend">
+    <span class="line" style="--c: var(--plate)">plate deg</span>
+    <span class="line" style="--c: var(--arm)">arm pitch (rel)</span>
+    <span class="line" style="--c: var(--torso)">torso roll (rel)</span>
+    <span class="band" style="--c: var(--ev-arm_detach)">arm_detach</span>
+    <span class="band" style="--c: var(--ev-torso_comp)">torso_comp</span>
+    <span class="band" style="--c: var(--ev-sensor_fault)">sensor_fault</span>
+  </div>
+  <canvas id="chart"></canvas>
+</div>
+
+<div class="grid">
+  <div class="panel">
+    <h2>Now playing</h2>
+    <div class="row" id="event-buttons"></div>
+    <p class="hint">Click an event to hold it until you change it.</p>
+    <div class="chips" id="playing"></div>
+    <p class="hint" id="playing-info"></p>
+  </div>
+
+  <div class="panel">
+    <h2>Timeline builder</h2>
+    <table id="steps"></table>
+    <div class="row" style="margin-top: 8px">
+      <button id="add">+ Step</button>
+      <button id="load-demo">Load demo</button>
+      <label><input type="checkbox" id="loop" checked> loop</label>
+      <button id="play" class="primary">▶ Play timeline</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Machine &amp; patient</h2>
+    <div class="form">
+      <label>Motor</label>
+      <div><button id="motor"></button></div>
+      <label>Plate bottom / top</label>
+      <div><input type="number" data-param="min_angle" step="5"> – <input type="number" data-param="max_angle" step="5"> °</div>
+      <label>Cycle period</label>
+      <div><input type="number" data-param="period" step="1" min="2"> s</div>
+      <label>Arm lag</label>
+      <div><input type="number" data-param="lag" step="0.05" min="0"> s</div>
+      <label>Detach severity</label>
+      <div><input type="number" data-param="detach" step="5" min="0" max="100"> % of travel lost</div>
+      <label>Torso lean</label>
+      <div><input type="number" data-param="lean" step="1" min="0"> ° at the top</div>
+      <label>Packet rate</label>
+      <div><input type="number" data-param="rate" step="10" min="1"> Hz</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Sensors</h2>
+    <div class="form">
+      <label>AS5600 plate</label>
+      <select data-force="plate"><option value="">auto</option><option>OK</option><option>WEAK</option><option>STRONG</option><option>NA</option></select>
+      <label>Arm IMU</label>
+      <select data-force="arm"><option value="">auto</option><option>OK</option><option>NA</option></select>
+      <label>Torso IMU</label>
+      <select data-force="torso"><option value="">auto</option><option>OK</option><option>NA</option></select>
+    </div>
+    <p class="hint">"auto" lets the current event decide. Anything else overrides it.</p>
+    <div class="row" style="margin-top: 8px"><button id="zero">Press zero button</button></div>
+  </div>
+
+  <div class="panel">
+    <h2>What the website receives</h2>
+    <div class="vals">
+      <span>Plate</span><span id="p-status" class="badge">–</span><span><b id="p-deg">–</b> <span class="m" id="p-m"></span></span>
+      <span>Arm</span><span id="a-status" class="badge">–</span><span><b id="a-deg">–</b> <span class="m" id="a-m"></span></span>
+      <span>Torso</span><span id="t-status" class="badge">–</span><span><b id="t-deg">–</b> <span class="m" id="t-m"></span></span>
+      <span>Δ plate−arm</span><span></span><span><b id="diff">–</b></span>
+    </div>
+    <p class="hint" id="stream"></p>
+  </div>
+</div>
+
+<script>
+const EVENTS = ["normal", "arm_detach", "torso_comp", "sensor_fault"];
+const DEMO = [["normal", 30], ["arm_detach", 15], ["normal", 15], ["torso_comp", 15], ["normal", 15], ["sensor_fault", 10]];
+const WINDOW_S = 30;
+const buf = [];                 // {t, plate, arm, torso, ev}
+let ws = null, last = null, state = null, rxTimes = [];
+
+const $ = (id) => document.getElementById(id);
+const fmt = (v, d = 1) => (v === null || v === undefined) ? "–" : v.toFixed(d);
+const send = (obj) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); };
+
+// ---- connection
+// served by the generator: talk back to the same host; opened as a file: default address
+if (location.protocol.startsWith("http")) $("url").value = `ws://${location.host}/control`;
+
+function connect() {
+  if (ws) ws.close();
+  ws = new WebSocket($("url").value);
+  ws.onopen = () => { $("conn").textContent = "connected"; $("conn").className = "badge on"; };
+  ws.onclose = () => { $("conn").textContent = "disconnected"; $("conn").className = "badge off"; };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === "state") return applyState(m);
+    if (m.type === "error") return alert("Generator: " + m.msg);
+    if (last && m.seq < last.seq) buf.length = 0;   // generator restarted
+    last = m;
+    rxTimes.push(performance.now());
+    buf.push({ t: m.t_ms / 1000, plate: m.plate.deg, arm: m.arm.rel?.pitch ?? null,
+               torso: m.torso.rel?.roll ?? null, ev: m.sim?.event });
+    while (buf.length && buf[0].t < m.t_ms / 1000 - WINDOW_S) buf.shift();
+  };
+}
+$("connect").onclick = connect;
+
+// ---- controls
+for (const ev of EVENTS) {
+  const b = document.createElement("button");
+  b.textContent = ev; b.dataset.event = ev;
+  b.onclick = () => send({ cmd: "event", name: ev });
+  $("event-buttons").append(b);
+}
+
+function addStep(ev = "normal", s = 10) {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td><select>${EVENTS.map((e) => `<option${e === ev ? " selected" : ""}>${e}</option>`).join("")}</select></td>
+    <td><input type="number" min="1" step="1" value="${s}"> s</td>
+    <td><button title="Remove">✕</button></td>`;
+  tr.querySelector("button").onclick = () => tr.remove();
+  $("steps").append(tr);
+}
+function loadDemo() { $("steps").innerHTML = ""; DEMO.forEach(([e, s]) => addStep(e, s)); }
+$("add").onclick = () => addStep();
+$("load-demo").onclick = loadDemo;
+$("play").onclick = () => {
+  const steps = [...$("steps").rows].map((r) => ({
+    event: r.querySelector("select").value, s: Number(r.querySelector("input").value) }));
+  if (!steps.length) return alert("Add at least one step.");
+  send({ cmd: "timeline", steps, loop: $("loop").checked });
+};
+loadDemo();
+
+document.querySelectorAll("[data-param]").forEach((el) => {
+  el.onchange = () => send({ cmd: "params", params: { [el.dataset.param]: Number(el.value) } });
+});
+$("motor").onclick = () => send({ cmd: "params", params: { motor: !state?.params.motor } });
+document.querySelectorAll("[data-force]").forEach((el) => {
+  el.onchange = () => send({ cmd: "force", sensor: el.dataset.force, status: el.value || null });
+});
+$("zero").onclick = () => send({ cmd: "zero" });
+
+// ---- state from the generator
+function applyState(s) {
+  state = s;
+  document.querySelectorAll("[data-param]").forEach((el) => {
+    if (document.activeElement !== el) el.value = s.params[el.dataset.param];
+  });
+  $("motor").textContent = s.params.motor ? "■ Running (click to stop)" : "▶ Stopped (click to start)";
+  document.querySelectorAll("[data-force]").forEach((el) => { el.value = s.force[el.dataset.force] || ""; });
+  $("playing").innerHTML = s.timeline.map((st, i) =>
+    `<span class="chip" data-i="${i}">${st.event}${st.s === null ? " (hold)" : " " + st.s + "s"}</span>`).join("")
+    + (s.loop ? `<span class="chip">↻ loop</span>` : "");
+  $("clients").textContent = `website clients: ${s.clients.data} · panels: ${s.clients.control}`;
+}
+
+// ---- display
+function setStatus(id, st) { const el = $(id); el.textContent = st; el.className = "badge " + st; }
+
+function updateReadouts() {
+  if (!last) return;
+  const m = last, sim = m.sim || {};
+  document.querySelectorAll("#event-buttons button").forEach((b) =>
+    b.classList.toggle("active", b.dataset.event === sim.event));
+  document.querySelectorAll("#playing .chip[data-i]").forEach((c) =>
+    c.classList.toggle("now", Number(c.dataset.i) === sim.step));
+  $("playing-info").textContent = sim.step === -1 ? "Timeline finished, back to normal."
+    : `Event: ${sim.event}` + (sim.left !== null && sim.left !== undefined ? ` · ${fmt(sim.left, 0)} s left in this step` : "");
+
+  setStatus("p-status", m.plate.status);
+  $("p-deg").textContent = fmt(m.plate.deg) + "°";
+  $("p-m").textContent = `${fmt(m.plate.rate)} °/s`;
+  setStatus("a-status", m.arm.status);
+  $("a-deg").textContent = fmt(m.arm.rel?.pitch) + "°";
+  $("a-m").textContent = m.arm.ang_vel ? `pitch · ${fmt(m.arm.ang_vel.pitch)} °/s` : "";
+  setStatus("t-status", m.torso.status);
+  $("t-deg").textContent = fmt(m.torso.rel?.roll) + "°";
+  $("t-m").textContent = m.torso.ang_vel ? `roll · ${fmt(m.torso.ang_vel.roll)} °/s` : "";
+  const d = (m.plate.deg !== null && m.arm.rel) ? m.plate.deg - m.arm.rel.pitch : null;
+  $("diff").textContent = fmt(d) + "°";
+  $("diff").style.color = d === null ? "" : Math.abs(d) >= 10 ? "var(--bad)" : Math.abs(d) >= 5 ? "var(--warn)" : "var(--ok)";
+
+  const now = performance.now();
+  rxTimes = rxTimes.filter((x) => now - x < 1000);
+  $("stream").textContent = `t ${fmt(m.t_ms / 1000)} s · seq ${m.seq} · ${rxTimes.length} pkt/s`;
+}
+
+const canvas = $("chart"), ctx = canvas.getContext("2d");
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+function draw() {
+  const dpr = window.devicePixelRatio || 1;
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  if (canvas.width !== W * dpr || canvas.height !== H * dpr) { canvas.width = W * dpr; canvas.height = H * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+
+  const L = 40, R = 8, T = 8, B = 22;
+  const tMax = buf.length ? buf[buf.length - 1].t : WINDOW_S, tMin = tMax - WINDOW_S;
+  let lo = -10, hi = 100;
+  for (const s of buf) for (const k of ["plate", "arm", "torso"])
+    if (s[k] !== null) { lo = Math.min(lo, s[k]); hi = Math.max(hi, s[k]); }
+  const x = (t) => L + (t - tMin) / WINDOW_S * (W - L - R);
+  const y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
+
+  // event bands
+  for (let i = 0; i < buf.length; ) {
+    let j = i;
+    while (j + 1 < buf.length && buf[j + 1].ev === buf[i].ev) j++;
+    if (buf[i].ev && buf[i].ev !== "normal") {
+      ctx.fillStyle = css("--ev-" + buf[i].ev);
+      ctx.fillRect(x(buf[i].t), T, x(buf[j].t) - x(buf[i].t), H - T - B);
+    }
+    i = j + 1;
+  }
+
+  ctx.font = "11px system-ui"; ctx.fillStyle = css("--muted"); ctx.strokeStyle = css("--grid"); ctx.lineWidth = 1;
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (let v = Math.ceil(lo / 20) * 20; v <= hi; v += 20) {
+    ctx.beginPath(); ctx.moveTo(L, y(v)); ctx.lineTo(W - R, y(v)); ctx.stroke();
+    ctx.fillText(v + "°", L - 4, y(v));
+  }
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (let t = Math.ceil(tMin / 5) * 5; t <= tMax; t += 5) ctx.fillText(t + "s", x(t), H - B + 6);
+
+  ctx.lineWidth = 2;
+  for (const [k, c] of [["plate", "--plate"], ["arm", "--arm"], ["torso", "--torso"]]) {
+    ctx.strokeStyle = css(c); ctx.beginPath();
+    let pen = false;
+    for (const s of buf) {
+      if (s[k] === null) { pen = false; continue; }   // gap while the sensor is NA
+      pen ? ctx.lineTo(x(s.t), y(s[k])) : ctx.moveTo(x(s.t), y(s[k]));
+      pen = true;
+    }
+    ctx.stroke();
+  }
+  updateReadouts();
+  requestAnimationFrame(draw);
+}
+
+connect();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
