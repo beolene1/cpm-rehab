@@ -13,7 +13,10 @@
   --radius: 12px;
   --shadow: 0 2px 4px rgba(0, 0, 0, 0.14);
   --gap: 18px;
-  font-family: 'Inter Variable', system-ui, sans-serif;
+  /* 영문·숫자는 Inter, 한글은 맥 기본 한글 폰트 */
+  font-family: 'Inter Variable', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  word-break: keep-all; /* 한글을 단어 단위로 줄바꿈 */
+  overflow-wrap: break-word;
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
@@ -96,9 +99,11 @@ button, select, input { font: inherit; color: inherit; }
 .angle-card.is-na .angle-value { color: #9ca3af; }
 .angle-card.tone-warning-orange { background: #f2e3cb; }
 .angle-card.tone-warning-red { background: #f0d4d8; }
+.angle-card.tone-warning-purple { background: #e6defc; }
 .tone-dot { position: absolute; top: 12px; right: 12px; width: 28px; height: 28px; border-radius: 50%; }
 .tone-warning-orange .tone-dot { background: var(--orange); }
 .tone-warning-red .tone-dot { background: var(--danger); }
+.tone-warning-purple .tone-dot { background: #8b5cf6; }
 .sensor-tag {
   position: absolute; top: 22px; right: 18px; padding: 2px 10px; border-radius: 999px;
   background: #f1f5f9; color: #475569; font-size: 14px; font-weight: 500;

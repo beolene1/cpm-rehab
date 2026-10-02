@@ -1,6 +1,8 @@
 // ─────────────────────────────────────────────────────────────
-// 1) 기기에서 오는 원본 패킷 (signal_generator README v1)
-//    지금 UI 단계에선 안 쓰지만, 나중에 입력단이 이 타입으로 파싱함.
+// 1) 기기에서 오는 원본 패킷
+//    signal_generator README v1 과 실기기 펌웨어(raw_recorder, v:"raw1")를
+//    lib/source.ts 의 parsePacket 이 모두 이 타입으로 바꿈.
+//    실기기: arm = 하완 BNO085, upper = 상완 BNO085, torso = 몸통 GY-521, plate = AS5600
 // ─────────────────────────────────────────────────────────────
 export type PlateStatus = 'OK' | 'WEAK' | 'STRONG' | 'NA'
 export type ImuStatus = 'OK' | 'NA'
@@ -22,8 +24,10 @@ export interface Packet {
   t_ms: number // x축 기준
   ts: number // 신뢰 불가 → 사용 안 함
   plate: { status: PlateStatus; deg: number | null; raw_deg: number | null; rate: number | null }
-  arm: ImuBlock
+  arm: ImuBlock // 하완(전완). 판 위에 놓임
   torso: ImuBlock
+  upper?: ImuBlock // 상완. 실기기만 있음 (시뮬레이터 = undefined → 상완 판정 안 함)
+  fix?: [number, number] // 펌웨어 자동 복구 횟수 [하완, 상완]
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -34,10 +38,10 @@ export interface Packet {
 export type ConnectionState = 'connected' | 'disconnected' | 'reconnecting'
 
 /**
- * 배너 상태. 자세 판단 3개(normal / mismatch / compensation) + 기기 상태 1개(sensor_fault).
- * 우선순위: sensor_fault > mismatch > compensation > normal  (판정 기준: lib/judge.ts)
+ * 배너 상태. 자세 판단 4개(normal / upper_arm / mismatch / compensation) + 기기 상태 1개(sensor_fault).
+ * 우선순위: sensor_fault > upper_arm > mismatch > compensation > normal  (판정 기준: lib/judge.ts)
  */
-export type AlertKind = 'normal' | 'mismatch' | 'compensation' | 'sensor_fault'
+export type AlertKind = 'normal' | 'upper_arm' | 'mismatch' | 'compensation' | 'sensor_fault'
 
 export type SensorStatus = PlateStatus // IMU는 OK/NA만 씀
 
@@ -59,16 +63,19 @@ export interface ChartSeries {
   t: number[]
   plate: (number | null)[]
   arm: (number | null)[]
+  upper: (number | null)[]
   torso: (number | null)[]
 }
 
 export interface LiveView {
   connection: ConnectionState
   plate: SensorReading
-  arm: SensorReading
-  torso: SensorReading
+  arm: SensorReading // 하완: 기준 자세 대비 기울기
+  upper: SensorReading | null // 상완: 기준 자세 대비 움직임. 센서가 없는 입력(시뮬레이터)이면 null
+  torso: SensorReading // 몸통: 기준 자세 대비 기울기
   alert: AlertKind
-  armAlert: 'none' | 'warning' // 팔 카드 점
+  armAlert: 'none' | 'warning' // 하완 카드 점
+  upperAlert: 'none' | 'warning' // 상완 카드 점
   torsoAlert: 'none' | 'warning' // 몸통 카드 점
   set: SetState
   chart: ChartSeries
@@ -110,7 +117,8 @@ export interface RepRecord {
   startedAt: number // 직전 반복이 끝난 시각 (첫 회는 세트 시작)
   durationMs: number
   peakDeg: number // 이번 회 판 최고 각도
-  maxArmGap: number | null // 이번 회 최대 |판-팔| (영점 후에만)
+  maxArmGap: number | null // 이번 회 최대 |판-하완| (영점 후에만)
+  maxUpperMove?: number | null // 이번 회 최대 상완 움직임 (영점 후에만)
   maxTorsoTilt: number | null // 이번 회 최대 몸통 기울기 (영점 후에만)
   issues: Issue[] // 이번 회 중 켜졌던 경고
 }
@@ -122,7 +130,7 @@ export interface AlertEvent {
   startedAt: number
   durationMs: number
   plateDeg: number | null // 켜질 때 판 각도
-  peak: number | null // mismatch: 최대 판-팔 차이 / compensation: 최대 몸통 기울기 / sensor_fault: 없음
+  peak: number | null // mismatch: 최대 판-하완 차이 / upper_arm: 최대 상완 움직임 / compensation: 최대 몸통 기울기 / sensor_fault: 없음
 }
 
 export interface SessionRecord {
@@ -137,13 +145,14 @@ export interface SessionRecord {
 
 /**
  * 원본 기록 1행 (10Hz). 용량을 줄이려고 배열로 저장. 열 순서 = RAW_COLUMNS (lib/csv.ts)
- * [세션 시작 후 초, 세트, 기기 t_ms, 판, 팔, 몸통 앞뒤, 몸통 좌우, 판 상태, 팔 상태, 몸통 상태, 판-팔 차이, 몸통 기울기, 판정]
+ * [세션 시작 후 초, 세트, 기기 t_ms, 판, 하완, 상완, 몸통, 판 상태, 하완 상태, 상완 상태, 몸통 상태, 판-하완 차이, 판정]
+ * (2026-10-01 실기기 연결 때 열 구성 변경)
  */
 export type RawRow = [
   number, number, number,
   number | null, number | null, number | null, number | null,
-  string, string, string,
-  number | null, number | null, AlertKind,
+  string, string, string, string,
+  number | null, AlertKind,
 ]
 
 /** 세트 하나의 원본 기록 (IndexedDB 'raw' 저장소, id = `${sessionId}#${set}`) */
@@ -155,7 +164,6 @@ export interface RawChunk {
 }
 
 // ─── 설정 ───
-export type ArmAxis = 'pitch' | 'roll' | 'yaw'
 export type InputSource = 'simulator' | 'serial'
 
 export interface Settings {
@@ -163,9 +171,10 @@ export interface Settings {
   targetReps: number // 세트당 목표 (Goal Progress)
   dailyTargetReps: number // 하루 목표 (Daily Progress)
   repMinRangeDeg: number // 판이 바닥에서 이만큼 이상 올라갔다 내려와야 1회
-  armAxis: ArmAxis // 실기기 부착 후 확정
-  armGapDeg: number // 영점 대비 판-팔 차이 경고 기준
+  armGapDeg: number // 판 각도와 하완 기울기의 차이 경고 기준
   armGapHoldMs: number // 이 시간 이상 지속돼야 경고
-  torsoTiltDeg: number // 기준 자세 대비 몸통 기울기 경고 기준 (앞뒤·좌우 중 큰 값)
+  upperMoveDeg: number // 기준 자세 대비 상완 움직임 경고 기준
+  upperHoldMs: number
+  torsoTiltDeg: number // 기준 자세 대비 몸통 기울기 경고 기준
   torsoHoldMs: number
 }

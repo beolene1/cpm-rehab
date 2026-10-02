@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react'
 import type { Settings } from '../types'
 import { DEFAULT_SETTINGS } from '../config'
 
-const KEY = 'cpm.settings.v1'
+// v4 (2026-10-01 실기기 튜닝 2차): 경고 기준값 기본이 바뀌어서, 이전 저장값에서는 목표·입력 소스만 가져옴
+const KEY = 'cpm.settings.v4'
+const OLD_KEYS = ['cpm.settings.v3', 'cpm.settings.v2', 'cpm.settings.v1']
+const CARRY: (keyof Settings)[] = ['source', 'targetReps', 'dailyTargetReps', 'repMinRangeDeg']
 
 /** 숫자 설정의 허용 범위. 범위를 벗어난 저장값은 기본값으로 */
 export const SETTING_LIMITS: Partial<Record<keyof Settings, [number, number]>> = {
@@ -11,12 +14,13 @@ export const SETTING_LIMITS: Partial<Record<keyof Settings, [number, number]>> =
   repMinRangeDeg: [2, 90],
   armGapDeg: [1, 90],
   armGapHoldMs: [0, 10_000],
+  upperMoveDeg: [1, 90],
+  upperHoldMs: [0, 10_000],
   torsoTiltDeg: [1, 90],
   torsoHoldMs: [0, 10_000],
 }
 const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
-  source: ['simulator'], // TODO: SerialSource 구현 후 'serial' 추가
-  armAxis: ['pitch', 'roll', 'yaw'],
+  source: ['simulator', 'serial'],
 }
 
 /** 저장된 값 중 올바른 것만 기본값 위에 덮음 (항목이 새로 생기거나 없어져도 안전) */
@@ -36,7 +40,18 @@ function sanitize(raw: unknown): Settings {
 
 function load(): Settings {
   try {
-    return sanitize(JSON.parse(localStorage.getItem(KEY) ?? 'null'))
+    const cur = localStorage.getItem(KEY)
+    if (cur) return sanitize(JSON.parse(cur))
+    const out: Settings = { ...DEFAULT_SETTINGS }
+    for (const k of OLD_KEYS) {
+      const raw = localStorage.getItem(k)
+      if (!raw) continue
+      const old = sanitize(JSON.parse(raw))
+      for (const c of CARRY) (out as unknown as Record<string, unknown>)[c] = old[c]
+      if (k === 'cpm.settings.v1') out.source = DEFAULT_SETTINGS.source // v1 시절엔 시뮬레이터뿐이었음
+      break
+    }
+    return out
   } catch {
     return { ...DEFAULT_SETTINGS }
   }

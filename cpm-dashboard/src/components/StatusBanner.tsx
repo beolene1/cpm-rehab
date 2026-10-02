@@ -1,15 +1,16 @@
-import { Check, CircleAlert, Crosshair, TriangleAlert, Unplug, X } from 'lucide-react'
+import { Check, CircleAlert, Crosshair, Hand, TriangleAlert, Unplug, X } from 'lucide-react'
 import type { AlertKind } from '../types'
 import { ALERT_META } from '../lib/alerts'
 
-const ICON = { normal: Check, compensation: TriangleAlert, mismatch: X, sensor_fault: CircleAlert }
+const ICON = { normal: Check, compensation: TriangleAlert, mismatch: X, upper_arm: Hand, sensor_fault: CircleAlert }
 
 const DETAIL: Record<AlertKind, string> = {
   normal: '',
   // 경고 문구 = 환자가 바로 할 행동
-  mismatch: 'Relax your arm on the board. Stop if it hurts.',
-  compensation: 'Sit upright against the backrest.',
-  sensor_fault: 'Check sensor placement and cables',
+  upper_arm: '상완을 몸 옆에 편하게 두세요',
+  mismatch: '판 위에서 팔 힘을 빼세요. 아프면 멈추세요',
+  compensation: '등받이에 기대어 바르게 앉으세요',
+  sensor_fault: '센서 위치와 선 연결을 확인하세요',
 }
 
 export function StatusBanner({ alert, offline, needsZero }: { alert: AlertKind; offline?: boolean; needsZero?: boolean }) {
@@ -19,8 +20,8 @@ export function StatusBanner({ alert, offline, needsZero }: { alert: AlertKind; 
         <span className="status-icon" style={{ color: '#94A3B8' }}>
           <Unplug size={44} strokeWidth={2.5} />
         </span>
-        <h2>Device Not Connected</h2>
-        <p>Press “Connect Device” at the top right</p>
+        <h2>기기가 연결되지 않았습니다</h2>
+        <p>오른쪽 위 ‘기기 연결’을 누르세요</p>
       </section>
     )
   }
@@ -31,8 +32,8 @@ export function StatusBanner({ alert, offline, needsZero }: { alert: AlertKind; 
         <span className="status-icon" style={{ color: '#2563EB' }}>
           <Crosshair size={44} strokeWidth={2.5} />
         </span>
-        <h2>Calibration Needed</h2>
-        <p>Go to Calibration and save the reference position</p>
+        <h2>기준 자세 저장 필요</h2>
+        <p>캘리브레이션 화면에서 기준 자세를 저장하세요</p>
       </section>
     )
   }

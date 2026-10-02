@@ -19,6 +19,7 @@ export interface Sample {
   angles: Angles
   alert: AlertKind
   armGap: number | null // 영점 전이면 null로 넘길 것
+  upperMove: number | null
   torsoTilt: number | null
 }
 
@@ -42,7 +43,7 @@ export class SessionRecorder {
   private counter: RepCounter
   private setReps: RepRecord[] = []
   private setAlerts: AlertEvent[] = []
-  private repWin = { startedAt: 0, maxGap: null as number | null, maxTilt: null as number | null, issues: new Set<Issue>() }
+  private repWin = { startedAt: 0, maxGap: null as number | null, maxUpper: null as number | null, maxTilt: null as number | null, issues: new Set<Issue>() }
   private open: { kind: Issue; startedAt: number; plateDeg: number | null; peak: number | null } | null = null
   private raw: RawRow[] = []
   private lastRawAt = 0
@@ -78,7 +79,7 @@ export class SessionRecorder {
     this.set = { running: true, startedAt: now, endedAt: null, reps: 0, maxDeg: null, minDeg: null }
     this.setReps = []
     this.setAlerts = []
-    this.repWin = { startedAt: now, maxGap: null, maxTilt: null, issues: new Set() }
+    this.repWin = { startedAt: now, maxGap: null, maxUpper: null, maxTilt: null, issues: new Set() }
     this.open = null
     this.raw = []
     this.lastRawAt = 0
@@ -90,7 +91,8 @@ export class SessionRecorder {
     const sess = this.session
     if (!st.running || !sess) return
     const { angles, alert, recvAt } = s
-    const plateOk = angles.plate.status === 'OK' && angles.plate.deg != null
+    // 판 WEAK/STRONG(자석 거리)도 값은 나오므로 기록·반복 계산에 씀
+    const plateOk = angles.plate.status !== 'NA' && angles.plate.deg != null
     const deg = plateOk ? angles.plate.deg : null
 
     // 경고 이벤트
@@ -98,12 +100,14 @@ export class SessionRecorder {
     if (alert !== 'normal') {
       if (!this.open) this.open = { kind: alert, startedAt: recvAt, plateDeg: deg, peak: null }
       if (alert === 'mismatch') this.open.peak = max(this.open.peak, s.armGap)
+      if (alert === 'upper_arm') this.open.peak = max(this.open.peak, s.upperMove)
       if (alert === 'compensation') this.open.peak = max(this.open.peak, s.torsoTilt)
       this.repWin.issues.add(alert)
     }
 
     // 반복 구간 집계
     this.repWin.maxGap = max(this.repWin.maxGap, s.armGap)
+    this.repWin.maxUpper = max(this.repWin.maxUpper, s.upperMove)
     this.repWin.maxTilt = max(this.repWin.maxTilt, s.torsoTilt)
 
     // 세트 최대/최소 + 반복
@@ -120,10 +124,11 @@ export class SessionRecorder {
           durationMs: recvAt - this.repWin.startedAt,
           peakDeg: r1(peak)!,
           maxArmGap: r1(this.repWin.maxGap),
+          maxUpperMove: r1(this.repWin.maxUpper),
           maxTorsoTilt: r1(this.repWin.maxTilt),
           issues: [...this.repWin.issues],
         })
-        this.repWin = { startedAt: recvAt, maxGap: null, maxTilt: null, issues: new Set() }
+        this.repWin = { startedAt: recvAt, maxGap: null, maxUpper: null, maxTilt: null, issues: new Set() }
       }
     }
 
@@ -139,9 +144,9 @@ export class SessionRecorder {
       this.lastRawAt = recvAt
       this.raw.push([
         Math.round(recvAt - sess.startedAt) / 1000, this.setIndex, s.tMs,
-        r1(angles.plate.deg), r1(angles.arm.deg), r1(angles.torsoPitch), r1(angles.torsoRoll),
-        angles.plate.status, angles.arm.status, angles.torso.status,
-        r1(s.armGap), r1(s.torsoTilt), alert,
+        r1(angles.plate.deg), r1(angles.arm.deg), r1(angles.upper?.deg ?? null), r1(angles.torso.deg),
+        angles.plate.status, angles.arm.status, angles.upper?.status ?? '', angles.torso.status,
+        r1(s.armGap), alert,
       ])
     }
   }

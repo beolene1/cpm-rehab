@@ -1,6 +1,6 @@
 /**
  * CSV 내보내기 3종 (엑셀에서 바로 열리게 BOM 포함)
- *   reps   : 반복 1회당 1행 — 회차별 가동 범위·판-팔 차이·몸통 기울기·경고
+ *   reps   : 반복 1회당 1행 — 회차별 가동 범위·판-하완 차이·상완 움직임·몸통 기울기·경고
  *   alerts : 경고 1건당 1행 — 종류, 시작 시각, 지속시간, 그때 판 각도, 최대값
  *   raw    : 10Hz 원본 — 경고 기준 재조정(실기기 튜닝)용
  * 시각: time = 벽시계(웹 기록), t_s = 세션 시작 후 초
@@ -24,10 +24,10 @@ function toCsv(header: string[], rows: Cell[][]) {
 
 export function repsCsv(s: SessionRecord) {
   return toCsv(
-    ['set', 'rep', 'time', 't_s', 'duration_s', 'peak_deg', 'max_arm_gap_deg', 'max_torso_tilt_deg', 'alerts'],
+    ['set', 'rep', 'time', 't_s', 'duration_s', 'peak_deg', 'max_forearm_gap_deg', 'max_upper_arm_move_deg', 'max_torso_tilt_deg', 'alerts'],
     s.reps.map((r) => [
       r.set, r.rep, clock(r.startedAt), sec(r.startedAt - s.startedAt), sec(r.durationMs),
-      r.peakDeg, r.maxArmGap, r.maxTorsoTilt, r.issues.join(' '),
+      r.peakDeg, r.maxArmGap, r.maxUpperMove, r.maxTorsoTilt, r.issues.join(' '),
     ]),
   )
 }
@@ -40,8 +40,8 @@ export function alertsCsv(s: SessionRecord) {
 }
 
 export const RAW_COLUMNS = [
-  't_s', 'set', 'device_t_ms', 'board_deg', 'arm_deg', 'torso_pitch_deg', 'torso_roll_deg',
-  'board_status', 'arm_status', 'torso_status', 'arm_gap_deg', 'torso_tilt_deg', 'judgement',
+  't_s', 'set', 'device_t_ms', 'board_deg', 'forearm_deg', 'upper_arm_deg', 'torso_tilt_deg',
+  'board_status', 'forearm_status', 'upper_arm_status', 'torso_status', 'forearm_gap_deg', 'judgement',
 ]
 export function rawCsv(chunks: RawChunk[]) {
   return toCsv(RAW_COLUMNS, chunks.flatMap((c) => c.rows))

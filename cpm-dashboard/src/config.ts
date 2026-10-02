@@ -1,16 +1,17 @@
 import type { Settings } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
-  source: 'simulator',
+  source: 'serial', // 실기기 USB. 시뮬레이터는 설정에서 바꿈
   targetReps: 20,
   dailyTargetReps: 80,
   repMinRangeDeg: 10, // 이보다 작은 움직임은 반복으로 안 셈
-  armAxis: 'pitch',
-  // 아래 4개는 전부 임시값 — 실물 부착 후 재조정. 근거는 lib/judge.ts 주석 참고
-  armGapDeg: 15, // 팔 IMU 오차(약 9~17°)보다 작게 잡으면 오경보가 잦음
-  armGapHoldMs: 1500,
-  torsoTiltDeg: 10, // 정상인도 과제 중 약 6°(±3°) 흔들림
-  torsoHoldMs: 1000,
+  // 아래는 전부 임시값 — 실물로 재조정. 근거는 lib/judge.ts 주석 참고
+  armGapDeg: 10, // 2026-10-01 실기기: 15°는 둔함 → 10°. 기울기 방식 + 암밴드 고정이라 오차가 문헌값보다 작음
+  armGapHoldMs: 1000,
+  upperMoveDeg: 15, // 상완도 팔 IMU라 같은 오차 범위. 실물로 낮출 수 있는지 확인
+  upperHoldMs: 1000,
+  torsoTiltDeg: 8, // 2026-10-01 실기기: 12°/1.5초는 너무 둔함 → 8°/0.8초. 정상인도 과제 중 약 6°(±3°) 흔들림
+  torsoHoldMs: 800,
 }
 
 export const LIVE_CHART_WINDOW_SEC = 30

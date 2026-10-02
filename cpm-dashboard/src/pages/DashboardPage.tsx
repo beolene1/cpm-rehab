@@ -11,48 +11,56 @@ import { ALERT_META } from '../lib/alerts'
 import { fmtDeg, fmtDuration } from '../lib/format'
 import { LIVE_CHART_WINDOW_SEC } from '../config'
 
-const LINE = { plate: '#2563EB', arm: '#22C55E', torso: '#F59E0B' }
+const LINE = { plate: '#2563EB', arm: '#22C55E', upper: '#8B5CF6', torso: '#F59E0B' }
 
 export function DashboardPage({ live, actions, settings }: { live: LiveView; actions: LiveActions; settings: Settings }) {
   const offline = live.connection !== 'connected'
   const ringMeta = offline ? { color: '#94A3B8', tint: '#E2E8F0' } : ALERT_META[live.alert]
   const { set } = live
 
+  const hasUpper = live.upper != null
   const series = useMemo(
     () => [
-      { label: 'Board', color: LINE.plate, values: live.chart.plate },
-      { label: 'Upper Arm', color: LINE.arm, values: live.chart.arm },
-      { label: 'Torso', color: LINE.torso, values: live.chart.torso },
+      { label: '기구', color: LINE.plate, values: live.chart.plate },
+      { label: '하완', color: LINE.arm, values: live.chart.arm },
+      ...(hasUpper ? [{ label: '상완', color: LINE.upper, values: live.chart.upper }] : []),
+      { label: '몸통', color: LINE.torso, values: live.chart.torso },
     ],
-    [live.chart],
+    [live.chart, hasUpper],
   )
 
   return (
     <>
-      <Header title="Rehabilitation Exercise Dashboard">
+      <Header title="재활 운동 대시보드">
         {/* 끊겨도 진행 중인 세트는 끝낼 수 있게 */}
         {(!offline || set.running) &&
           (set.running ? (
             <button className="btn btn-danger-outline" onClick={actions.stopSet}>
-              <Square size={18} fill="currentColor" /> End Set
+              <Square size={18} fill="currentColor" /> 세트 종료
             </button>
           ) : (
             <button className="btn btn-primary" onClick={actions.startSet}>
-              <Play size={18} fill="currentColor" /> Start Set
+              <Play size={18} fill="currentColor" /> 세트 시작
             </button>
           ))}
         <ConnectionBadge state={live.connection} onConnect={actions.connect} />
       </Header>
 
       <div className="dash-grid">
-        <div className="row row-3">
-          <AngleCard label="Rehabilitation Angle" deg={live.plate.deg} status={live.plate.status} icon={<BoardAngleIcon label={set.maxDeg == null ? "" : fmtDeg(set.maxDeg)} />} />
+        <div className={`row ${live.upper ? 'row-4' : 'row-3'}`}>
+          <AngleCard label="기구 각도" deg={live.plate.deg} status={live.plate.status} icon={<BoardAngleIcon label={set.maxDeg == null ? "" : fmtDeg(set.maxDeg)} />} />
           <AngleCard
-            label="Upper Arm Angle" deg={live.arm.deg} status={live.arm.status} icon={<ArmIcon />}
+            label="하완 기울기" deg={live.arm.deg} status={live.arm.status} icon={<ArmIcon />}
             tone={live.armAlert === 'warning' ? 'warning-red' : 'none'}
           />
+          {live.upper && (
+            <AngleCard
+              label="상완 움직임" deg={live.upper.deg} status={live.upper.status} icon={<ArmIcon />}
+              tone={live.upperAlert === 'warning' ? 'warning-purple' : 'none'}
+            />
+          )}
           <AngleCard
-            label="Torso Tilt" deg={live.torso.deg} status={live.torso.status} icon={<TorsoIcon />}
+            label="몸통 기울기" deg={live.torso.deg} status={live.torso.status} icon={<TorsoIcon />}
             tone={live.torsoAlert === 'warning' ? 'warning-orange' : 'none'}
           />
         </div>
@@ -60,7 +68,7 @@ export function DashboardPage({ live, actions, settings }: { live: LiveView; act
         <div className="row row-banner">
           <StatusBanner alert={live.alert} offline={offline} needsZero={live.lastZeroAt == null} />
           <section className="card goal-card">
-            <h3>Goal Progress</h3>
+            <h3>목표 진행률</h3>
             <ProgressRing ratio={set.reps / settings.targetReps} color={ringMeta.color} tint={ringMeta.tint} size={172}>
               <strong>
                 {set.reps}/{settings.targetReps}
@@ -71,16 +79,16 @@ export function DashboardPage({ live, actions, settings }: { live: LiveView; act
         </div>
 
         <div className="row row-4">
-          <StatCard label="Repetition Count" value={set.reps} suffix={`/ ${settings.targetReps} Reps`} />
-          <StatCard label="Exercise Time" value={fmtDuration(set.elapsedMs, true)} />
-          <StatCard label="Maximum Angle" value={fmtDeg(set.maxDeg)} />
-          <StatCard label="Minimum Angle" value={fmtDeg(set.minDeg)} />
+          <StatCard label="반복 횟수" value={set.reps} suffix={`/ ${settings.targetReps} Reps`} />
+          <StatCard label="운동 시간" value={fmtDuration(set.elapsedMs, true)} />
+          <StatCard label="최대 각도" value={fmtDeg(set.maxDeg)} />
+          <StatCard label="최소 각도" value={fmtDeg(set.minDeg)} />
         </div>
 
         {/* 피그마에 없음 — 요구사항(최근 30초 실시간 그래프)으로 추가 */}
         <section className="card chart-card">
           <div className="chart-card-head">
-            <h3>Live Angles (last {LIVE_CHART_WINDOW_SEC}s)</h3>
+            <h3>실시간 각도 (최근 {LIVE_CHART_WINDOW_SEC}초)</h3>
             <ChartLegend series={series} />
           </div>
           {live.chart.t.length > 0 ? (
@@ -89,7 +97,7 @@ export function DashboardPage({ live, actions, settings }: { live: LiveView; act
               xWindow={LIVE_CHART_WINDOW_SEC} xFormat={(v) => `${Math.round(v)}s`}
             />
           ) : (
-            <div className="chart-empty">No data — connect the device</div>
+            <div className="chart-empty">데이터 없음 — 기기를 연결하세요</div>
           )}
         </section>
       </div>

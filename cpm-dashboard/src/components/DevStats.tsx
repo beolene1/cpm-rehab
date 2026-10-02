@@ -7,11 +7,12 @@ export function DevStats({ stats, rounds }: { stats: LiveStats; rounds: RoundRec
   return (
     <div className="dev-switcher">
       <div className="dev-stats">
-        WS <b>{stats.link}</b> · {stats.hz.toFixed(0)} Hz · pkts {stats.packets} · seq {stats.lastSeq ?? '-'} · drop {stats.dropped} · reset {stats.resets} · gap {stats.armGap?.toFixed(1) ?? '-'} · tilt {stats.torsoTilt?.toFixed(1) ?? '-'}
+        link <b>{stats.link}</b> · {stats.hz.toFixed(0)} Hz · pkts {stats.packets} · seq {stats.lastSeq ?? '-'} · drop {stats.dropped} · reset {stats.resets} · gap {stats.armGap?.toFixed(1) ?? '-'} · upper {stats.upperMove?.toFixed(1) ?? '-'} · tilt {stats.torsoTilt?.toFixed(1) ?? '-'}
         {p && (
           <>
             <br />
-            plate {p.plate.status} {p.plate.deg ?? 'null'} · arm {p.arm.status} rel.pitch {p.arm.rel.pitch ?? 'null'} · torso {p.torso.status} rel.roll {p.torso.rel.roll ?? 'null'}
+            plate {p.plate.status} raw {p.plate.raw_deg?.toFixed(1) ?? 'null'} · forearm {p.arm.status} · upper {p.upper ? p.upper.status : 'n/a'} · torso {p.torso.status}
+            {p.fix && <> · fw fix {p.fix[0]}/{p.fix[1]}</>}
           </>
         )}
         {rounds.length > 0 && (

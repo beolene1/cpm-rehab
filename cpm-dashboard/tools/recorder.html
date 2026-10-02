@@ -1,0 +1,1093 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CPM 녹화기</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --text: #1b1f24; --muted: #6a737d; --line: #e1e4e8;
+    --accent: #2563eb; --ok: #16a34a; --warn: #d97706; --bad: #dc2626; --prep: #7c3aed;
+    --s1: #2563eb; --s2: #ea580c; --s3: #16a34a; --s4: #9333ea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --panel: #1a1f25; --text: #e6e8eb; --muted: #9aa3ad; --line: #2c333b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  select, input, textarea { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+  .badge { padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; background: var(--line); }
+  .badge.on { background: var(--ok); color: #fff; }
+  .badge.lost { background: var(--bad); color: #fff; }
+  .alarm { margin: 0; padding: 8px 16px; background: var(--bad); color: #fff; font-weight: 600; }
+  .alarm.warn { background: var(--warn); }
+  .hidden { display: none !important; }
+  main { display: grid; grid-template-columns: 280px 1fr 340px; gap: 12px; padding: 12px 16px; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
+  h2 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
+  #steps { list-style: none; margin: 0; padding: 0; max-height: 62vh; overflow: auto; }
+  #steps li { padding: 5px 8px; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; gap: 6px; }
+  #steps li.grp { cursor: default; color: var(--muted); font-size: 12px; font-weight: 600; padding-top: 10px; }
+  #steps li.cur { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
+  #steps li .cnt { color: var(--ok); font-size: 12px; white-space: nowrap; }
+  #stage { display: flex; flex-direction: column; gap: 10px; }
+  #stepGroup { color: var(--muted); font-size: 12px; }
+  #stepTitle { font-size: 22px; margin: 0; }
+  #stepSetup { font-size: 16px; white-space: pre-line; }
+  #big { font-size: 64px; font-weight: 800; text-align: center; min-height: 96px; line-height: 1.3; padding: 8px; border-radius: 10px; }
+  #big.prep { color: var(--prep); }
+  #big.rec { color: var(--bad); }
+  #big.comp { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  #big.normal { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+  #sub { text-align: center; color: var(--muted); font-size: 15px; min-height: 22px; }
+  .bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  #barFill { height: 100%; width: 0; background: var(--bad); transition: width .1s linear; }
+  #markInd { text-align: center; font-weight: 700; color: #fff; background: var(--warn); border-radius: 6px; padding: 4px; }
+  .keys { color: var(--muted); font-size: 12px; margin: 0; }
+  #review { border-top: 1px dashed var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  #review .warnTxt { color: var(--bad); font-weight: 600; }
+  .chan { border-top: 1px solid var(--line); padding: 8px 0; }
+  .chan:first-child { border-top: 0; }
+  .chan .hd { display: flex; justify-content: space-between; font-weight: 600; }
+  .chan .st.ok { color: var(--ok); } .chan .st.bad { color: var(--bad); } .chan .st.warn { color: var(--warn); }
+  .chan .vals { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted); white-space: pre-line; }
+  .chan .vals::first-line { color: var(--s4); font-weight: 700; font-size: 15px; }
+  .chan canvas { width: 100%; height: 70px; display: block; }
+  .legend { font-size: 11px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 3px; margin: 0 3px 2px 6px; vertical-align: middle; }
+  #stats { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  #bottom { padding: 0 16px 24px; display: flex; flex-direction: column; gap: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td.bad { color: var(--bad); } tr.void td { opacity: .45; text-decoration: line-through; }
+  pre { max-height: 220px; overflow: auto; font-size: 11px; background: var(--bg); padding: 8px; border-radius: 6px; }
+  label.f { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CPM 녹화기</h1>
+  <div class="row">
+    <select id="srcSel">
+      <option value="serial">USB 시리얼 (ESP32)</option>
+      <option value="ws">WebSocket (시뮬레이터 테스트)</option>
+    </select>
+    <select id="baud"><option>460800</option><option>115200</option><option>921600</option></select>
+    <input id="wsUrl" value="ws://127.0.0.1:8765" size="22" class="hidden">
+    <button id="btnConnect" class="primary">연결</button>
+    <button id="btnDisconnect" disabled>끊기</button>
+    <span id="connBadge" class="badge">연결 안 됨</span>
+  </div>
+  <div class="row" style="margin-left:auto">
+    <label class="row" style="gap:4px"><input type="checkbox" id="voiceOn" checked> 음성 안내</label>
+    <label class="row" style="gap:4px"><input type="checkbox" id="beepOn" checked> 삐 소리</label>
+    <label class="row" style="gap:4px" title="데이터가 3초 넘게 안 오면 ESP32를 자동으로 재시작합니다"><input type="checkbox" id="autoReset" checked> 멈추면 자동 재시작</label>
+  </div>
+</header>
+<p id="alarm" class="alarm hidden"></p>
+
+<main>
+  <aside class="panel">
+    <h2>녹화 순서</h2>
+    <div class="row" style="margin-bottom:6px">
+      <label class="row" style="gap:4px">보상 구간 <input id="seg" type="number" value="15" min="5" max="60" style="width:56px">초</label>
+    </div>
+    <ol id="steps"></ol>
+    <h2 style="margin-top:12px">자유 녹화</h2>
+    <div class="row">
+      <input id="freeLabel" placeholder="라벨 (예: test_1)" style="flex:1;min-width:0">
+      <button id="btnFree">시작</button>
+    </div>
+  </aside>
+
+  <section id="stage" class="panel">
+    <div id="stepGroup"></div>
+    <h2 id="stepTitle" style="color:inherit"></h2>
+    <div id="stepSetup"></div>
+    <div id="big"></div>
+    <div id="sub"></div>
+    <div class="bar"><div id="barFill"></div></div>
+    <div id="markInd" class="hidden">보상 표시 중 (Space 누르는 중)</div>
+    <div class="row">
+      <button id="btnStart" class="primary">시작 (Enter)</button>
+      <button id="btnStop" disabled>중단 (Esc)</button>
+      <button id="btnMark">누르고 있는 동안 '보상 중' 표시</button>
+      <button id="btnPrev">◀ 이전 단계</button>
+      <button id="btnNext">다음 단계 ▶</button>
+    </div>
+    <div id="review" class="hidden">
+      <div id="revSummary"></div>
+      <label class="f hidden" id="measureWrap"><span id="measureLabel"></span><input id="measure" type="number" step="0.1" style="width:140px"></label>
+      <label class="f">메모 (이상한 점, 센서 떨어짐 등)<input id="note"></label>
+      <div class="row">
+        <button id="btnNextRev" class="primary">저장하고 다음 단계 (Enter)</button>
+        <button id="btnRetake">다시 찍기 (R)</button>
+        <button id="btnVoid">이 테이크 무효</button>
+      </div>
+    </div>
+    <p class="keys">Enter 시작·다음 · Esc 중단 · Space 누르고 있는 동안 '보상 중' 표시 · R 다시 찍기</p>
+  </section>
+
+  <aside class="panel">
+    <h2>센서 (최근 10초)</h2>
+    <div class="row" style="margin-bottom:6px">
+      <button id="btnTiltRef">지금 자세를 기준(0°)으로</button>
+      <span id="tiltRefInfo" style="font-size:12px;color:var(--muted)">기준 없음</span>
+    </div>
+    <div id="stats">—</div>
+    <div id="chans"></div>
+  </aside>
+</main>
+
+<section id="bottom">
+  <div class="panel">
+    <h2>세션 정보 (파일에 함께 저장됨)</h2>
+    <div class="meta">
+      <label class="f">피험자<input id="mSubject" placeholder="예: 서현"></label>
+      <label class="f">판 센서 (펌웨어 설정과 같게)
+        <select id="mPlate"><option value="none">없음</option><option value="as5600" selected>AS5600</option><option value="gy521">GY-521</option></select>
+      </label>
+      <label class="f">기구 정보 (판 가동 범위, 주기 등)<input id="mMachine" placeholder="예: 0~90°, 1회 약 8초"></label>
+      <label class="f">센서 부착 방향 메모<input id="mMount" placeholder="예: 상완 x축 앞쪽, 하완 x축 경첩 방향"></label>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <span id="sessInfo" style="color:var(--muted)"></span>
+      <span style="flex:1"></span>
+      <button id="btnSaveJsonl" class="primary">전체 저장 (JSONL)</button>
+      <button id="btnSaveCsv">전체 저장 (CSV, 엑셀용)</button>
+      <button id="btnNewSess">새 세션</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>테이크 목록</h2>
+    <table>
+      <thead><tr><th>#</th><th>라벨</th><th>테이크</th><th>길이</th><th>샘플</th><th>문제</th><th>실측</th><th>메모</th><th></th></tr></thead>
+      <tbody id="takesBody"></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <details id="savedDetails">
+      <summary>브라우저에 자동 저장된 세션 (새로고침·창 닫힘 복구용)</summary>
+      <div id="savedList" style="margin-top:8px"></div>
+    </details>
+    <details style="margin-top:8px">
+      <summary>수신 원문 (최근 20줄)</summary>
+      <pre id="rawView"></pre>
+    </details>
+  </div>
+</section>
+
+<script>
+'use strict';
+/* =====================================================================
+ * 녹화 순서. 필요하면 여기만 고치면 된다.
+ *   dur: 녹화 초 (null = 중단할 때까지), prep: 준비 카운트다운 초
+ *   cues: 녹화 중 시점별 지시. key가 각 샘플의 cue 칸에 기록됨 (정답 라벨)
+ *   measure: 테이크 후 입력받을 실측값 설명
+ *   seg: 화면의 '보상 구간' 초 (기구 1회 왕복보다 길게)
+ * ===================================================================== */
+const SETUP_BASE = '상완은 몸 옆에 내려두고, 하완은 판 위에. 등은 등받이에 붙이고 바로 앉기.';
+function alt(seg, normalText, compText, compSay) {
+  return {
+    dur: seg * 4,
+    cues: [
+      { at: 0, key: 'normal', text: '정상', say: '정상으로 하세요' },
+      { at: seg, key: 'comp', text: compText, say: compSay },
+      { at: seg * 2, key: 'normal', text: '정상', say: '다시 정상으로' },
+      { at: seg * 3, key: 'comp', text: compText, say: compSay },
+    ],
+  };
+}
+function fault(name) {
+  return {
+    dur: 24,
+    cues: [
+      { at: 0, key: 'normal', text: '정상', say: '정상 운동' },
+      { at: 6, key: 'unplug', text: `${name} 선 뽑기`, say: `지금 ${name} 선을 뽑으세요` },
+      { at: 14, key: 'replug', text: '다시 꽂기', say: '다시 꽂으세요' },
+      { at: 20, key: 'normal', text: '정상', say: '그대로 유지' },
+    ],
+  };
+}
+function buildSteps(seg) {
+  const S = [];
+  const g = (group) => (o) => S.push({ group, prep: 5, ...o });
+  let add = g('준비');
+  add({ id: 'sync_tap', title: '싱크: 판 탁 치기', setup: '폰 영상 촬영을 시작하세요.\n신호가 나오면 판을 손으로 세 번 탁탁탁 칩니다.', dur: 8,
+        cues: [{ at: 0, key: 'wait', text: '대기', say: '' }, { at: 2, key: 'tap', text: '탁 탁 탁!', say: '지금 치세요' }] });
+  add({ id: 'still_ref', title: '기준 자세 (가만히)', setup: '기계 정지, 판은 바닥.\n' + SETUP_BASE + '\n팔에 힘 빼고 움직이지 않기.', dur: 10 });
+
+  add = g('판 정지 각도 (정답지)');
+  for (const a of [0, 30, 45, 60, 90]) {
+    add({ id: `pose_plate_${a}`, title: `판 약 ${a}°에서 정지`, dur: 6,
+          setup: `기계를 멈추고 판을 약 ${a}°에 둡니다 (가동 범위 밖이면 건너뛰기).\n팔은 판 위에 힘 빼고 올려두기.\n녹화 후 폰 각도계로 판 각도를 재서 입력하세요.`,
+          measure: '폰 각도계로 잰 판 각도 (°)' });
+  }
+
+  add = g('정상 운동');
+  add({ id: 'rep_normal', title: '정상 운동', setup: '기계 동작.\n' + SETUP_BASE + '\n팔에 힘 빼고 판을 그대로 따라가기.', dur: seg * 4 });
+
+  add = g('하완이 판을 안 따라감');
+  add({ id: 'fa_ahead', title: '하완을 판보다 먼저 들기', setup: '기계 동작.\n"보상" 신호가 나오면 판이 올라갈 때 스스로 팔을 먼저 들어 올립니다.', ...alt(seg, '', '먼저 들기', '팔을 판보다 먼저 드세요') });
+  add({ id: 'fa_lag', title: '하완이 판에서 뒤처짐', setup: '기계 동작. (스트랩이 있으면 풀고)\n"보상" 신호가 나오면 판이 올라가도 팔을 따라 올리지 않고 판에서 뗍니다.\n억지로 버티지 말 것.', ...alt(seg, '', '판에서 떼기', '팔을 판에서 떼세요') });
+
+  add = g('상완(어깨)이 움직임');
+  add({ id: 'ua_flex', title: '상완을 앞으로 들기', setup: '기계 동작.\n"보상" 신호가 나오면 팔꿈치를 앞으로 들어 어깨를 씁니다 (약 15~30°).', ...alt(seg, '', '상완 앞으로', '상완을 앞으로 드세요') });
+  add({ id: 'ua_abd', title: '상완을 옆으로 벌리기', setup: '기계 동작.\n"보상" 신호가 나오면 팔꿈치를 몸에서 옆으로 벌립니다.', ...alt(seg, '', '상완 옆으로', '팔꿈치를 옆으로 벌리세요') });
+  add({ id: 'ua_small', title: '상완 조금만 움직이기', setup: '기계 동작.\n"보상" 신호가 나오면 상완을 5~10° 정도만 살짝 앞으로 듭니다. (경고 기준 조정용)', ...alt(seg, '', '살짝 들기', '상완을 살짝만 드세요') });
+  add({ id: 'ua_shrug', title: '어깨 으쓱', setup: '기계 동작.\n"보상" 신호가 나오면 어깨를 귀 쪽으로 으쓱 올립니다. (감지되는지 확인용)', ...alt(seg, '', '어깨 으쓱', '어깨를 으쓱 올리세요') });
+
+  add = g('몸통 보상');
+  add({ id: 'to_back', title: '몸통 뒤로 젖히기', setup: '기계 동작.\n"보상" 신호가 나오면 등받이에서 몸을 뒤로 젖힙니다.', ...alt(seg, '', '뒤로 젖히기', '몸을 뒤로 젖히세요') });
+  add({ id: 'to_side', title: '몸통 옆으로 기울이기', setup: '기계 동작.\n"보상" 신호가 나오면 운동하는 팔 반대쪽으로 몸을 기울입니다.', ...alt(seg, '', '옆으로 기울이기', '몸을 옆으로 기울이세요') });
+  add({ id: 'to_fwd', title: '몸통 앞으로 숙이기', setup: '기계 동작.\n"보상" 신호가 나오면 상체를 앞으로 숙입니다.', ...alt(seg, '', '앞으로 숙이기', '상체를 앞으로 숙이세요') });
+  add({ id: 'to_twist', title: '몸통 돌리기', setup: '기계 동작.\n"보상" 신호가 나오면 상체를 좌우로 비틉니다.', ...alt(seg, '', '몸 비틀기', '몸을 비트세요') });
+
+  add = g('자연스럽게 섞기');
+  add({ id: 'free_mixed', title: '자유 운동 (2분)', setup: '기계 동작. 신호 없이 자연스럽게 하다가 가끔 아무 보상 동작을 섞습니다.\n녹화하는 사람은 보상 동작이 보이는 동안 Space를 누르고 있기.', dur: 120 });
+
+  add = g('센서 이상');
+  add({ id: 'fault_fa', title: '하완 센서 선 뽑기', setup: '기계 동작. 신호에 맞춰 하완 BNO085의 신호선(TX)을 뽑았다 꽂습니다.', ...fault('하완 센서') });
+  add({ id: 'fault_ua', title: '상완 센서 선 뽑기', setup: '기계 동작. 신호에 맞춰 상완 BNO085의 신호선(TX)을 뽑았다 꽂습니다.', ...fault('상완 센서') });
+  add({ id: 'fault_to', title: '몸통 센서 선 뽑기', setup: '기계 동작. 신호에 맞춰 몸통 GY-521의 SDA 선을 뽑았다 꽂습니다.', ...fault('몸통 센서') });
+  add({ id: 'fault_pl', title: '판 센서 선 뽑기', setup: '기계 동작. 신호에 맞춰 판 센서의 SDA 선을 뽑았다 꽂습니다. (판 센서 없으면 건너뛰기)', ...fault('판 센서') });
+
+  add = g('마무리');
+  add({ id: 'still_end', title: '기준 자세 다시 (드리프트 확인)', setup: '기계 정지, 판은 바닥.\n처음과 같은 자세로 가만히.', dur: 10 });
+  return S;
+}
+
+/* ============================ 상태 ============================ */
+const $ = (id) => document.getElementById(id);
+const STALE_MS = 1000;
+let steps = buildSteps(15);
+const S = {
+  phase: 'idle',        // idle | prep | rec | review
+  stepIdx: 0,
+  step: null,
+  take: null,
+  prepEnd: 0, recStart: 0, lastCount: -1, cueIdx: -1, cue: null,
+  mark: false,
+};
+
+
+let sess = newSessionObj();
+let rec = [];            // 메모리 전체 기록 (객체)
+let takes = [];
+let pending = [];        // IndexedDB에 아직 안 쓴 줄
+let lastSeq = null;
+const stats = { lines: 0, bad: 0, gaps: 0, resets: 0, lastPc: 0, win: [], chanOk: {} };
+const rawTail = [];
+
+function newSessionObj() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  const sid = `rec_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  return { sid, created: Date.now(), saved: false };
+}
+
+/* ============================ 오디오 ============================ */
+let actx = null;
+function beep(freq = 880, ms = 90) {
+  if (!$('beepOn').checked) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), gn = actx.createGain();
+    o.frequency.value = freq; gn.gain.value = 0.15;
+    o.connect(gn); gn.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + ms / 1000);
+  } catch (e) { /* 소리 실패는 무시 */ }
+}
+function speak(text) {
+  if (!text || !$('voiceOn').checked || !('speechSynthesis' in window)) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ko-KR'; u.rate = 1.1;
+    speechSynthesis.speak(u);
+  } catch (e) { /* 무시 */ }
+}
+
+/* ============================ 채널 해석 (화면 표시용) ============================ */
+const R2D = 180 / Math.PI;
+const f1 = (v) => (v == null || Number.isNaN(v) ? '—' : v.toFixed(1));
+function tiltFromAcc(a) {
+  const [x, y, z] = a;
+  return [Math.atan2(-x, Math.hypot(y, z)) * R2D, Math.atan2(y, z) * R2D];
+}
+/* 기준 대비 기울기: 기준 자세 때의 중력 방향과 지금 중력 방향 사이 각도.
+ * 센서를 어느 방향으로 붙였든 같은 값이 나오고, pitch ±90° 문제도 없다.
+ * (수직축 둘레 회전 = 상완 안팎 돌리기, 몸통 비틀기는 못 잡음) */
+const tilt = {};   // id -> { ema:[x,y,z], ref:[x,y,z]|null }
+let plateRef = null;
+function tiltChange(id, acc) {
+  const t = tilt[id] || (tilt[id] = { ema: acc.slice(), ref: null });
+  for (let i = 0; i < 3; i++) t.ema[i] += 0.15 * (acc[i] - t.ema[i]); // 약 0.1초 스무딩
+  if (!t.ref) return null;
+  const a = t.ema, b = t.ref;
+  const c = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b));
+  return Math.acos(Math.max(-1, Math.min(1, c))) * R2D;
+}
+const TILT_NAME = '기준 대비 기울기';
+function bnoChan(id, name, o) {
+  if (!o) return { id, name, ok: false, st: 'NA', text: '값 없음', names: ['yaw', 'pitch', 'roll', TILT_NAME], colors: ['--s1', '--s2', '--s3', '--s4'], vals: [null, null, null, null] };
+  const [y, p, r] = o.ypr;
+  const tc = tiltChange(id, o.acc);
+  const warn = Math.abs(p) > 70 ? '  ⚠ pitch ±90 근처' : '';
+  return { id, name, ok: true, st: 'OK', text: `기준 대비 ${tc == null ? '— (기준 없음)' : f1(tc) + '°'}\nyaw ${f1(y)}  pitch ${f1(p)}  roll ${f1(r)}${warn}`, names: ['yaw', 'pitch', 'roll', TILT_NAME], colors: ['--s1', '--s2', '--s3', '--s4'], vals: [y, p, r, tc] };
+}
+function mpuChan(id, name, o) {
+  if (!o) return { id, name, ok: false, st: 'NA', text: '값 없음', names: ['기울기 앞뒤', '기울기 좌우', TILT_NAME], colors: ['--s1', '--s2', '--s4'], vals: [null, null, null] };
+  const [tp, tr] = tiltFromAcc(o.acc);
+  const tc = tiltChange(id, o.acc);
+  const gm = Math.hypot(...o.gyr);
+  return { id, name, ok: true, st: 'OK', text: `기준 대비 ${tc == null ? '— (기준 없음)' : f1(tc) + '°'}\n가속도 기울기 앞뒤 ${f1(tp)} 좌우 ${f1(tr)} · 자이로 ${f1(gm)}°/s`, names: ['기울기 앞뒤', '기울기 좌우', TILT_NAME], colors: ['--s1', '--s2', '--s4'], vals: [tp, tr, tc] };
+}
+/* 판 vs 하완: 둘 다 기준을 잡은 뒤, 판이 올라간 만큼 하완도 기울어야 정상.
+ * 차이 = |판 기준 대비| − 하완 기준 대비 기울기. + 면 팔이 판보다 덜 올라감(뒤처짐/뜸), − 면 먼저 들어올림 */
+function compareChan(chs) {
+  const fa = chs.find((c) => c.id === 'fa'), pl = chs.find((c) => c.id === 'pl');
+  const base = { id: 'cmp', name: '판 vs 하완 (Arm Not Following 확인)', names: ['판 (기준 대비)', '하완 (기준 대비)', '차이'], colors: ['--s1', '--s2', '--s4'] };
+  const faT = fa && fa.ok ? fa.vals[3] : null;
+  const plR = pl && pl.ok && plateRef != null ? Math.abs(pl.vals[0]) : null;
+  if (faT == null || plR == null) {
+    const why = !fa || !fa.ok ? '하완 값 없음' : !pl || !pl.ok ? '판 값 없음 (펌웨어 PLATE_SENSOR 확인)' : '기준 버튼을 누르세요';
+    return { ...base, ok: false, st: '—', text: `차이 —\n${why}`, vals: [null, null, null] };
+  }
+  const gap = Math.round((plR - faT) * 10) / 10 || 0;
+  return { ...base, ok: true, st: Math.abs(gap) >= 15 ? '차이 큼' : 'OK', text: `차이 ${gap >= 0 ? '+' : ''}${f1(gap)}°\n판 ${f1(plR)}° · 하완 ${f1(faT)}°  (+ 팔이 덜 올라감 / − 팔이 먼저 올라감)`, vals: [plR, faT, gap] };
+}
+function wrap180(a) { return ((a + 180) % 360 + 360) % 360 - 180; }
+function channelsOf(d) {
+  if (d.v === 'raw1') {
+    const out = [bnoChan('fa', '하완 · BNO085 (GPIO16)', d.fa), bnoChan('ua', '상완 · BNO085 (GPIO17)', d.ua), mpuChan('to', '몸통 · GY-521 (I2C 0x68)', d.to)];
+    const pl = d.pl;
+    if (!pl) out.push({ id: 'pl', name: '판', ok: false, st: 'NA', text: '값 없음', names: ['각도'], vals: [null] });
+    else if (pl.kind === 'as5600') {
+      plate._lastDeg = pl.deg;
+      const rel = plateRef == null ? null : wrap180(pl.deg - plateRef);
+      out.push({ id: 'pl', name: '판 · AS5600 (I2C 0x36)', ok: pl.st === 'OK', st: pl.st,
+        text: `기준 대비 ${rel == null ? '— (기준 없음)' : f1(rel) + '°'}\nraw ${pl.raw} · ${f1(pl.deg)}° · ${pl.st}`,
+        names: [plateRef == null ? '각도' : '기준 대비 각도'], colors: ['--s4'], vals: [rel ?? pl.deg] });
+    }
+    else out.push({ ...mpuChan('pl', '판 · GY-521', pl) });
+    out.push(compareChan(out));
+    return out;
+  }
+  if (d.v === 1) { // signal_generator README 포맷
+    const imu = (id, name, o) => o && o.status === 'OK'
+      ? { id, name, ok: true, st: 'OK', text: `abs yaw ${f1(o.abs.yaw)} pitch ${f1(o.abs.pitch)} roll ${f1(o.abs.roll)}`, names: ['yaw', 'pitch', 'roll'], vals: [o.abs.yaw, o.abs.pitch, o.abs.roll] }
+      : { id, name, ok: false, st: 'NA', text: '값 없음', names: ['yaw', 'pitch', 'roll'], vals: [null, null, null] };
+    const p = d.plate || {};
+    return [
+      imu('arm', '팔 arm (시뮬레이터)', d.arm),
+      imu('torso', '몸통 torso (시뮬레이터)', d.torso),
+      { id: 'plate', name: '판 plate (시뮬레이터)', ok: p.status === 'OK', st: p.status || 'NA', text: `${f1(p.deg)}° · ${p.status}`, names: ['각도'], vals: [p.deg ?? null] },
+    ];
+  }
+  return [];
+}
+/** 녹화 중 '값 없음'으로 셀 채널인지 (판 센서 없음 설정이면 pl 제외) */
+function expected(ch) {
+  if (ch.id === 'cmp') return false;
+  if (ch.id === 'pl') return $('mPlate').value !== 'none';
+  return true;
+}
+
+/* ============================ 수신 처리 ============================ */
+function onLine(line) {
+  const pc = Date.now();
+  line = line.replace(/\r$/, '');
+  if (!line.trim()) return;
+  rawTail.push(line); if (rawTail.length > 20) rawTail.shift();
+  if (line[0] !== '{') { push({ k: 'txt', pc, text: line }); return; }
+  let d;
+  try { d = JSON.parse(line); } catch (e) { stats.bad++; push({ k: 'txt', pc, text: line, parseError: true }); return; }
+
+  stats.lines++; stats.lastPc = pc;
+  if (Array.isArray(d.fix)) stats.fix = d.fix;
+  if (typeof d.seq === 'number') {
+    if (lastSeq != null) {
+      if (d.seq < lastSeq) { stats.resets++; push({ k: 'ev', pc, name: 'device_reset' }); }
+      else if (d.seq !== lastSeq + 1) { stats.gaps += d.seq - lastSeq - 1; if (S.take && S.phase === 'rec') S.take.stats.gaps += d.seq - lastSeq - 1; }
+    }
+    lastSeq = d.seq;
+  }
+  const inTake = S.take && (S.phase === 'prep' || S.phase === 'rec');
+  push({
+    k: 's', pc,
+    phase: inTake ? S.phase : 'idle',
+    label: inTake ? S.take.label : null,
+    take: inTake ? S.take.take : null,
+    cue: S.phase === 'rec' && S.cue ? S.cue.key : null,
+    mark: S.mark ? 1 : 0,
+    d,
+  });
+
+  const chs = channelsOf(d);
+  for (const ch of chs) {
+    pushChart(ch, pc);
+    if (S.take && S.phase === 'rec' && expected(ch) && !ch.ok) S.take.stats.na[ch.id] = (S.take.stats.na[ch.id] || 0) + 1;
+  }
+  if (S.take && S.phase === 'rec') S.take.stats.n++;
+  lastChans = chs;
+}
+let lastChans = [];
+
+function push(r) {
+  rec.push(r);
+  pending.push(JSON.stringify(r));
+}
+
+/* ============================ 차트 ============================ */
+const chart = {}; // id -> {name, names, buf:[{t, vals}], canvas, el}
+const COLORS = ['--s1', '--s2', '--s3', '--s4'];
+const plate = {};
+function pushChart(ch, pc) {
+  let c = chart[ch.id];
+  if (!c) {
+    const el = document.createElement('div');
+    el.className = 'chan';
+    el.innerHTML = `<div class="hd"><span>${ch.name}</span><span class="st"></span></div>
+      <div class="vals"></div><canvas></canvas>
+      <div class="legend"></div>`;
+    $('chans').appendChild(el);
+    c = chart[ch.id] = { el, buf: [], canvas: el.querySelector('canvas') };
+  }
+  c.last = ch;
+  c.buf.push({ t: pc, v: ch.vals });
+  const cut = pc - 10000;
+  while (c.buf.length && c.buf[0].t < cut) c.buf.shift();
+}
+function drawCharts() {
+  const now = Date.now();
+  const css = getComputedStyle(document.documentElement);
+  for (const id in chart) {
+    const c = chart[id], ch = c.last;
+    const stale = now - stats.lastPc > STALE_MS;
+    const stEl = c.el.querySelector('.st');
+    const unused = !expected(ch) && !ch.ok && ch.id !== 'cmp';
+    stEl.textContent = stale ? '수신 없음' : unused ? '사용 안 함' : ch.st;
+    stEl.className = 'st ' + (ch.id === 'cmp' ? (ch.st === '차이 큼' ? 'warn' : ch.ok ? 'ok' : '')
+      : !stale && unused ? '' : stale || !ch.ok ? (ch.st === 'WEAK' || ch.st === 'STRONG' ? 'warn' : 'bad') : 'ok');
+    c.el.querySelector('.vals').textContent = ch.text;
+    const cols = ch.colors || COLORS;
+    const lg = ch.names.map((n, i) => `<i style="background:var(${cols[i]})"></i>${n}`).join('');
+    const lgEl = c.el.querySelector('.legend'); if (lgEl.innerHTML !== lg) lgEl.innerHTML = lg;
+    const cv = c.canvas, dpr = window.devicePixelRatio || 1;
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    let lo = Infinity, hi = -Infinity;
+    for (const p of c.buf) for (const v of p.v) if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    if (lo === Infinity) continue;
+    const mid = (lo + hi) / 2, span = Math.max(20, hi - lo) * 1.1;
+    lo = mid - span / 2; hi = mid + span / 2;
+    g.fillStyle = css.getPropertyValue('--muted'); g.font = '10px sans-serif';
+    g.fillText(hi.toFixed(0), 2, 10); g.fillText(lo.toFixed(0), 2, h - 2);
+    const x = (t) => ((t - (now - 10000)) / 10000) * w;
+    const y = (v) => h - ((v - lo) / (hi - lo)) * h;
+    const nSeries = c.buf.length ? c.buf[c.buf.length - 1].v.length : 0;
+    for (let s = 0; s < nSeries; s++) {
+      g.strokeStyle = css.getPropertyValue((ch.colors || COLORS)[s]); g.lineWidth = (ch.colors || COLORS)[s] === '--s4' ? 2.5 : 1.5; g.beginPath();
+      let pen = false, prevT = 0;
+      for (const p of c.buf) {
+        const v = p.v[s];
+        if (v == null || p.t - prevT > 300) pen = false;
+        if (v != null) { if (pen) g.lineTo(x(p.t), y(v)); else g.moveTo(x(p.t), y(v)); pen = true; }
+        prevT = p.t;
+      }
+      g.stroke();
+    }
+  }
+}
+
+/* ============================ 연결 ============================ */
+let port = null, reader = null, keepReading = false, ws = null, wantConnected = false, lastPortInfo = null;
+
+function setBadge(state, text) {
+  const b = $('connBadge');
+  b.className = 'badge ' + (state === 'on' ? 'on' : state === 'lost' ? 'lost' : '');
+  b.textContent = text;
+  $('btnConnect').disabled = state === 'on';
+  $('btnDisconnect').disabled = !wantConnected;
+}
+
+async function connect() {
+  ensureAudio();
+  lastSeq = null;
+  if ($('srcSel').value === 'ws') return connectWs();
+  if (!('serial' in navigator)) { showAlarm('이 브라우저는 Web Serial을 지원하지 않습니다. 데스크톱 Chrome 또는 Edge로 여세요.', 'bad'); return; }
+  try {
+    port = await navigator.serial.requestPort();
+  } catch (e) { return; } // 사용자가 취소
+  lastPortInfo = port.getInfo();
+  await openPort();
+}
+
+async function openPort() {
+  try {
+    await port.open({ baudRate: +$('baud').value, bufferSize: 1 << 16 });
+  } catch (e) {
+    showAlarm('포트를 열 수 없습니다: ' + e.message + ' (다른 프로그램, 예: Arduino 시리얼 모니터가 열려 있으면 닫으세요)', 'bad');
+    return;
+  }
+  wantConnected = true;
+  setBadge('on', 'USB 연결됨');
+  readLoop(port);
+  openedAt = Date.now();
+  await resetEsp32('connect');
+}
+
+// ESP32 보드의 자동 리셋 회로: 포트를 열 때 DTR/RTS 상태에 따라 보드가 리셋된 채 멈추거나
+// 업로드 대기 모드로 들어갈 수 있다. EN 버튼을 누르는 것과 같은 정상 재시작을 직접 걸어준다.
+let openedAt = 0, lastAutoReset = 0, autoResets = 0;
+async function resetEsp32(reason) {
+  if (!port) return;
+  try {
+    await port.setSignals({ dataTerminalReady: false, requestToSend: true });  // EN=LOW (리셋 누름)
+    await new Promise((r) => setTimeout(r, 120));
+    await port.setSignals({ dataTerminalReady: false, requestToSend: false }); // EN=HIGH, GPIO0=HIGH → 정상 부팅
+    push({ k: 'ev', pc: Date.now(), name: 'esp32_reset', reason });
+  } catch (e) { /* 신호 제어를 못 하는 보드면 무시 (EN 버튼으로 대신) */ }
+}
+// ESP32에서 데이터가 3초 넘게 안 오면 EN 버튼 누른 것처럼 자동 재시작 (10초에 한 번까지)
+function autoResetCheck() {
+  if (!$('autoReset').checked || !wantConnected || $('srcSel').value !== 'serial' || !port) return;
+  const now = Date.now();
+  const since = stats.lastPc > openedAt ? stats.lastPc : openedAt;
+  if (now - since > 3000 && now - lastAutoReset > 10000) {
+    autoResets++; lastAutoReset = now;
+    showAlarm(`ESP32에서 3초간 데이터가 없어 자동 재시작했습니다 (${autoResets}회)`, 'warn');
+    resetEsp32('no_data');
+  }
+}
+
+async function readLoop(p) {
+  keepReading = true;
+  const dec = new TextDecoder();
+  let buf = '';
+  while (keepReading && p.readable) {
+    reader = p.readable.getReader();
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) { onLine(buf.slice(0, i)); buf = buf.slice(i + 1); }
+        if (buf.length > 16384) buf = '';
+      }
+    } catch (e) {
+      // BufferOverrun 등은 계속 읽고, 장치 분리면 p.readable이 null이 되어 빠져나감
+      push({ k: 'ev', pc: Date.now(), name: 'serial_error', msg: String(e && e.message) });
+    } finally {
+      try { reader.releaseLock(); } catch (e) {}
+    }
+  }
+  if (wantConnected && $('srcSel').value === 'serial') setBadge('lost', 'USB 끊김 — 다시 꽂으면 자동 재연결');
+}
+
+if ('serial' in navigator) {
+  navigator.serial.addEventListener('connect', async (e) => {
+    // 같은 장치를 다시 꽂으면 자동으로 다시 연다
+    if (!wantConnected || $('srcSel').value !== 'serial') return;
+    const info = e.target.getInfo();
+    if (lastPortInfo && info.usbVendorId === lastPortInfo.usbVendorId && info.usbProductId === lastPortInfo.usbProductId) {
+      port = e.target;
+      push({ k: 'ev', pc: Date.now(), name: 'usb_reconnect' });
+      await openPort();
+    }
+  });
+}
+
+function connectWs() {
+  const url = $('wsUrl').value.trim();
+  wantConnected = true;
+  const open = () => {
+    if (!wantConnected) return;
+    setBadge('lost', '연결 중…');
+    ws = new WebSocket(url);
+    ws.onopen = () => setBadge('on', 'WebSocket 연결됨');
+    ws.onmessage = (e) => { const t = typeof e.data === 'string' ? e.data : ''; t.split('\n').forEach(onLine); };
+    ws.onclose = () => { if (wantConnected) { setBadge('lost', '끊김 — 재시도 중'); setTimeout(open, 1500); } };
+    ws.onerror = () => {};
+  };
+  open();
+}
+
+async function disconnect() {
+  wantConnected = false; keepReading = false;
+  if (ws) { try { ws.close(); } catch (e) {} ws = null; }
+  if (reader) { try { await reader.cancel(); } catch (e) {} }
+  if (port) { try { await port.close(); } catch (e) {} }
+  setBadge('off', '연결 안 됨');
+}
+
+/* ============================ 녹화 단계 ============================ */
+function curStep() { return steps[S.stepIdx]; }
+function takeCount(id) { return takes.filter((t) => t.label === id && t.status === 'ok').length; }
+function nextTakeNo(id) { return takes.filter((t) => t.label === id).length + 1; }
+
+function renderSteps() {
+  const ol = $('steps');
+  ol.innerHTML = '';
+  let grp = null;
+  steps.forEach((st, i) => {
+    if (st.group !== grp) {
+      grp = st.group;
+      const h = document.createElement('li'); h.className = 'grp'; h.textContent = grp; ol.appendChild(h);
+    }
+    const li = document.createElement('li');
+    if (i === S.stepIdx) li.className = 'cur';
+    const n = takeCount(st.id);
+    li.innerHTML = `<span>${st.title}</span><span class="cnt">${n ? '✓' + (n > 1 ? n : '') : ''}</span>`;
+    li.onclick = () => { if (S.phase === 'idle' || S.phase === 'review') { commitReview(); S.stepIdx = i; S.phase = 'idle'; render(); } };
+    ol.appendChild(li);
+  });
+  const cur = ol.querySelector('.cur');
+  if (cur) cur.scrollIntoView({ block: 'nearest' });
+}
+
+function render() {
+  const st = S.phase === 'idle' ? curStep() : S.step;
+  $('stepGroup').textContent = st ? st.group || '' : '';
+  $('stepTitle').textContent = st ? st.title : '';
+  $('stepSetup').textContent = st ? st.setup || '' : '';
+  $('btnStart').disabled = S.phase === 'prep' || S.phase === 'rec';
+  $('btnStop').disabled = !(S.phase === 'prep' || S.phase === 'rec');
+  $('btnStop').textContent = S.step && S.step.dur == null && S.phase === 'rec' ? '정지 (Esc)' : '중단 (Esc)';
+  $('btnPrev').disabled = $('btnNext').disabled = S.phase === 'prep' || S.phase === 'rec';
+  $('review').classList.toggle('hidden', S.phase !== 'review');
+  if (S.phase === 'idle') {
+    $('big').className = ''; $('big').textContent = '대기';
+    $('sub').textContent = st ? (st.dur ? `녹화 ${st.dur}초` : '정지할 때까지 녹화') + (st.cues ? ` · 신호 ${st.cues.length}개` : '') : '';
+    $('barFill').style.width = '0';
+  }
+  if (S.phase === 'review') renderReview();
+  renderSteps();
+  renderTakes();
+}
+
+function startTake(step) {
+  if (!step) return;
+  ensureAudio();
+  if (Date.now() - stats.lastPc > STALE_MS) {
+    showAlarm('데이터가 들어오지 않아 녹화를 시작할 수 없습니다. 연결을 확인하세요.', 'bad');
+    return;
+  }
+  commitReview();
+  const t = {
+    k: 'take', label: step.id, take: nextTakeNo(step.id), title: step.title, group: step.group || '',
+    status: 'rec', start: Date.now(), recStart: null, end: null,
+    dur: step.dur, cues: step.cues || null, measureLabel: step.measure || null, measured: null, note: '',
+    stats: { n: 0, gaps: 0, na: {} },
+  };
+  takes.push(t);
+  S.take = t; S.step = step; S.phase = 'prep'; S.prepEnd = Date.now() + (step.prep ?? 5) * 1000;
+  S.lastCount = -1; S.cueIdx = -1; S.cue = null;
+  push({ k: 'ev', pc: Date.now(), name: 'take_prep', label: t.label, take: t.take });
+  speak(step.title + '. 준비하세요');
+  saveSessionDoc();
+  render();
+}
+
+function finishTake(status) {
+  const t = S.take;
+  if (!t) return;
+  t.end = Date.now(); t.status = status;
+  push({ k: 'ev', pc: t.end, name: 'take_end', label: t.label, take: t.take, status });
+  S.cue = null;
+  if (status === 'ok') { S.phase = 'review'; beep(660, 250); speak('끝'); }
+  else { S.phase = 'idle'; S.take = null; S.step = null; speak('중단'); }
+  saveSessionDoc();
+  render();
+}
+
+function tick() {
+  const now = Date.now();
+  if (S.phase === 'prep') {
+    const left = Math.ceil((S.prepEnd - now) / 1000);
+    if (left !== S.lastCount) { S.lastCount = left; if (left > 0) beep(880, 80); }
+    $('big').className = 'prep'; $('big').textContent = left > 0 ? left : '';
+    $('sub').textContent = '준비';
+    $('barFill').style.width = '0';
+    if (now >= S.prepEnd) {
+      S.phase = 'rec'; S.recStart = S.take.recStart = now;
+      push({ k: 'ev', pc: now, name: 'take_rec', label: S.take.label, take: S.take.take });
+      beep(1320, 200);
+      if (!S.step.cues) speak('시작');
+      render();
+    }
+  }
+  if (S.phase === 'rec') {
+    const el = (now - S.recStart) / 1000;
+    const cues = S.step.cues;
+    if (cues) {
+      let idx = -1;
+      cues.forEach((c, i) => { if (el >= c.at) idx = i; });
+      if (idx !== S.cueIdx) {
+        S.cueIdx = idx; S.cue = cues[idx] || null;
+        if (S.cue) { speak(S.cue.say); if (idx > 0) beep(S.cue.key === 'normal' ? 700 : 1000, 150); push({ k: 'ev', pc: now, name: 'cue', key: S.cue.key, label: S.take.label, take: S.take.take }); }
+      }
+    }
+    const big = $('big');
+    if (S.cue) {
+      big.className = S.cue.key === 'normal' ? 'normal' : S.cue.key === 'wait' ? 'rec' : 'comp';
+      big.textContent = S.cue.text || '정상';
+    } else { big.className = 'rec'; big.textContent = '● 녹화 중'; }
+    const dur = S.step.dur;
+    if (dur) {
+      let nextCue = null;
+      if (cues) nextCue = cues.find((c) => c.at > el);
+      $('sub').textContent = `${Math.max(0, dur - el).toFixed(0)}초 남음` + (nextCue ? ` · ${Math.ceil(nextCue.at - el)}초 뒤 "${nextCue.text || '정상'}"` : '');
+      $('barFill').style.width = Math.min(100, (el / dur) * 100) + '%';
+      if (el >= dur) finishTake('ok');
+    } else {
+      $('sub').textContent = `${el.toFixed(0)}초 녹화 중 · Esc로 정지`;
+      $('barFill').style.width = '100%';
+    }
+  }
+}
+
+function renderReview() {
+  const t = S.take;
+  if (!t) return;
+  const secs = ((t.end - (t.recStart || t.start)) / 1000).toFixed(1);
+  const probs = problems(t);
+  $('revSummary').innerHTML = `<b>${t.title}</b> · 테이크 ${t.take} · ${secs}초 · 샘플 ${t.stats.n}` +
+    (probs.length ? `<div class="warnTxt">문제: ${probs.join(', ')} → 다시 찍기를 권장</div>` : '<div style="color:var(--ok)">문제 없음</div>');
+  $('measureWrap').classList.toggle('hidden', !t.measureLabel);
+  $('measureLabel').textContent = t.measureLabel || '';
+  $('measure').value = t.measured ?? '';
+  $('note').value = t.note || '';
+  if (t.measureLabel) setTimeout(() => $('measure').focus(), 0);
+}
+
+function problems(t) {
+  const out = [];
+  const secs = ((t.end || Date.now()) - (t.recStart || t.start)) / 1000;
+  const expectN = secs * 50;
+  if (t.stats.n && expectN > 10 && t.stats.n < expectN * 0.8) out.push(`샘플 부족 (${t.stats.n}/${Math.round(expectN)})`);
+  if (t.stats.gaps) out.push(`패킷 손실 ${t.stats.gaps}`);
+  const names = { fa: '하완', ua: '상완', to: '몸통', pl: '판', arm: '팔', torso: '몸통', plate: '판' };
+  for (const k in t.stats.na) {
+    const isFault = t.label.startsWith('fault_');
+    if (!isFault) out.push(`${names[k] || k} 값 없음 ${(t.stats.na[k] / 50).toFixed(1)}초`);
+  }
+  return out;
+}
+
+function commitReview() {
+  if (S.phase !== 'review' || !S.take) return;
+  const v = $('measure').value;
+  S.take.measured = v === '' ? null : +v;
+  S.take.note = $('note').value;
+  saveSessionDoc();
+}
+
+function reviewNext() {
+  commitReview();
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // 숨겨진 입력칸에 포커스가 남으면 Enter가 안 먹음
+  S.phase = 'idle'; S.take = null; S.step = null;
+  if (S.stepIdx < steps.length - 1) S.stepIdx++;
+  render();
+}
+function retake() {
+  if (S.phase !== 'review') return;
+  commitReview();
+  S.take.status = 'redo';
+  const step = S.step;
+  S.phase = 'idle';
+  startTake(step);
+}
+
+/* ============================ 테이크 목록 ============================ */
+function renderTakes() {
+  const tb = $('takesBody');
+  tb.innerHTML = '';
+  takes.slice().reverse().forEach((t) => {
+    const tr = document.createElement('tr');
+    if (t.status !== 'ok' && t.status !== 'rec') tr.className = 'void';
+    const secs = t.end ? ((t.end - (t.recStart || t.start)) / 1000).toFixed(1) + 's' : '…';
+    const probs = t.status === 'rec' ? [] : problems(t);
+    const ST = { ok: '', rec: '녹화 중', redo: '다시 찍음', aborted: '중단', void: '무효' };
+    const stTxt = t.status in ST ? ST[t.status] : t.status;
+    tr.innerHTML = `<td>${takes.indexOf(t) + 1}</td><td>${t.label}</td><td>${t.take}${stTxt ? ' · ' + stTxt : ''}</td><td>${secs}</td><td>${t.stats.n}</td>
+      <td class="${probs.length ? 'bad' : ''}">${probs.join(', ') || '—'}</td><td>${t.measured ?? ''}</td><td>${escapeHtml(t.note || '')}</td><td></td>`;
+    const td = tr.lastElementChild;
+    if (t.status !== 'rec') {
+      const b = document.createElement('button'); b.textContent = '저장'; b.onclick = () => downloadTake(t); td.appendChild(b);
+      const v = document.createElement('button'); v.textContent = t.status === 'void' ? '복원' : '무효';
+      v.onclick = () => { t.status = t.status === 'void' ? 'ok' : 'void'; saveSessionDoc(); render(); };
+      td.appendChild(v);
+    }
+    tb.appendChild(tr);
+  });
+  $('sessInfo').textContent = `세션 ${sess.sid} · 기록 ${rec.length.toLocaleString()}줄 · 테이크 ${takes.filter((t) => t.status === 'ok').length}개`;
+}
+function escapeHtml(s) { return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+/* ============================ 내보내기 ============================ */
+function metaLine() {
+  return {
+    k: 'meta', format: 'cpm-rec-1', sid: sess.sid, created: sess.created, exported: Date.now(),
+    subject: $('mSubject').value, plate: $('mPlate').value, machine: $('mMachine').value, mount: $('mMount').value,
+    seg: +$('seg').value, userAgent: navigator.userAgent,
+    note: 'k=s 샘플(pc=PC 수신 시각 ms, phase/label/take/cue/mark=라벨, d=기기 원문), k=ev 이벤트, k=take 테이크 요약, k=txt 기기의 JSON 아닌 줄',
+  };
+}
+function download(name, text, type = 'application/x-ndjson') {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function subjTag() { const s = $('mSubject').value.trim().replace(/[^\w가-힣-]/g, ''); return s ? '_' + s : ''; }
+function saveJsonl() {
+  const lines = [JSON.stringify(metaLine())];
+  for (const r of rec) lines.push(JSON.stringify(r));
+  for (const t of takes) lines.push(JSON.stringify(t));
+  download(`${sess.sid}${subjTag()}.jsonl`, lines.join('\n') + '\n');
+}
+function downloadTake(t) {
+  const lines = [JSON.stringify({ ...metaLine(), take: t.label + '_t' + t.take }), JSON.stringify(t)];
+  for (const r of rec) {
+    if ((r.k === 's' || r.k === 'ev') && r.label === t.label && r.take === t.take) lines.push(JSON.stringify(r));
+    else if (r.k === 'ev' && r.pc >= t.start && r.pc <= (t.end || Infinity) && r.label == null) lines.push(JSON.stringify(r));
+  }
+  download(`${t.label}_t${t.take}${subjTag()}.jsonl`, lines.join('\n') + '\n');
+}
+// CSV: 중첩 객체를 평탄화. ypr → yaw/pitch/roll, acc/gyr → x/y/z
+function flatten(o, pre, out) {
+  if (o == null) return out; // 값 없음 → 빈 칸 (열은 다른 샘플에서 생김)
+  if (Array.isArray(o)) {
+    const key = pre.split('_').pop();
+    const names = key === 'ypr' ? ['yaw', 'pitch', 'roll'] : (key === 'acc' || key === 'gyr') ? ['x', 'y', 'z'] : null;
+    o.forEach((v, i) => flatten(v, `${pre}_${names ? names[i] : i}`, out));
+    return out;
+  }
+  if (typeof o === 'object') { for (const k in o) flatten(o[k], pre ? `${pre}_${k}` : k, out); return out; }
+  out[pre] = o;
+  return out;
+}
+function saveCsv() {
+  const base = ['pc', 'phase', 'label', 'take', 'cue', 'mark'];
+  const rows = [], cols = new Set();
+  for (const r of rec) {
+    if (r.k !== 's') continue;
+    const f = flatten(r.d, '', {});
+    Object.keys(f).forEach((k) => cols.add(k));
+    rows.push([r, f]);
+  }
+  const dcols = [...cols];
+  const q = (v) => (v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v);
+  const out = [base.concat(dcols).join(',')];
+  for (const [r, f] of rows) out.push(base.map((k) => q(r[k])).concat(dcols.map((k) => q(f[k]))).join(','));
+  download(`${sess.sid}${subjTag()}.csv`, '﻿' + out.join('\n') + '\n', 'text/csv');
+}
+
+/* ============================ 자동 저장 (IndexedDB) ============================ */
+let db = null;
+function idbOpen() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('cpm-recorder', 1);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      d.createObjectStore('sessions', { keyPath: 'sid' });
+      d.createObjectStore('chunks', { autoIncrement: true }).createIndex('sid', 'sid');
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+const reqP = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+function sessionDoc() {
+  return { sid: sess.sid, created: sess.created, updated: Date.now(), meta: metaLine(), takes, count: rec.length };
+}
+function saveSessionDoc() {
+  if (!db || !rec.length) return;
+  try { db.transaction('sessions', 'readwrite').objectStore('sessions').put(JSON.parse(JSON.stringify(sessionDoc()))); } catch (e) {}
+}
+async function flush() {
+  if (!db || !pending.length) return;
+  const lines = pending; pending = [];
+  try {
+    const tx = db.transaction(['chunks', 'sessions'], 'readwrite');
+    tx.objectStore('chunks').add({ sid: sess.sid, lines });
+    tx.objectStore('sessions').put(JSON.parse(JSON.stringify(sessionDoc())));
+    await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); });
+  } catch (e) {
+    pending = lines.concat(pending);
+    showAlarm('브라우저 자동 저장 실패 (' + (e && e.message) + ') — "전체 저장"을 자주 눌러 파일로 받아두세요', 'warn');
+  }
+}
+async function renderSaved() {
+  const box = $('savedList');
+  if (!db) { box.textContent = '이 브라우저에서는 자동 저장을 쓸 수 없습니다. 파일로 자주 저장하세요.'; return; }
+  const all = (await reqP(db.transaction('sessions').objectStore('sessions').getAll())).sort((a, b) => b.created - a.created);
+  if (!all.length) { box.textContent = '저장된 세션 없음'; return; }
+  box.innerHTML = '';
+  for (const s of all) {
+    const row = document.createElement('div'); row.className = 'row'; row.style.margin = '4px 0';
+    const cur = s.sid === sess.sid;
+    row.innerHTML = `<span style="min-width:260px">${s.sid}${cur ? ' <b>(현재)</b>' : ''} · ${s.meta?.subject || ''} · ${s.count}줄 · 테이크 ${(s.takes || []).filter((t) => t.status === 'ok').length}</span>`;
+    const b = document.createElement('button'); b.textContent = 'JSONL로 받기'; b.onclick = () => exportStored(s); row.appendChild(b);
+    if (!cur) { const d = document.createElement('button'); d.textContent = '삭제'; d.onclick = () => deleteStored(s.sid); row.appendChild(d); }
+    box.appendChild(row);
+  }
+}
+async function exportStored(s) {
+  await flush();
+  const chunks = await reqP(db.transaction('chunks').objectStore('chunks').index('sid').getAll(s.sid));
+  const lines = [JSON.stringify({ ...s.meta, recovered: true })];
+  for (const c of chunks) for (const l of c.lines) lines.push(l);
+  for (const t of s.takes || []) lines.push(JSON.stringify(t));
+  download(`${s.sid}${s.meta?.subject ? '_' + s.meta.subject : ''}_recovered.jsonl`, lines.join('\n') + '\n');
+}
+async function deleteStored(sid) {
+  if (!confirm(sid + ' 세션을 브라우저에서 지울까요? (파일로 받아둔 것은 그대로)')) return;
+  const tx = db.transaction(['chunks', 'sessions'], 'readwrite');
+  tx.objectStore('sessions').delete(sid);
+  const idx = tx.objectStore('chunks').index('sid');
+  const keys = await reqP(idx.getAllKeys(sid));
+  for (const k of keys) tx.objectStore('chunks').delete(k);
+  tx.oncomplete = renderSaved;
+}
+
+/* ============================ 알림 ============================ */
+let manualAlarm = null;
+function showAlarm(msg, kind) { manualAlarm = { msg, kind, until: Date.now() + 6000 }; }
+function updateAlarm() {
+  const a = $('alarm');
+  let msg = null, kind = 'bad';
+  const now = Date.now();
+  if (wantConnected) {
+    if (now - stats.lastPc > STALE_MS) msg = stats.lastPc ? `데이터가 ${((now - stats.lastPc) / 1000).toFixed(0)}초째 안 들어옵니다` : '연결됨 — 데이터를 기다리는 중. 3초 넘게 안 나오면 ESP32의 EN 버튼을 한 번 누르세요';
+    else {
+      const missing = lastChans.filter((c) => expected(c) && !c.ok).map((c) => c.name);
+      if (missing.length) { msg = '값 없음: ' + missing.join(', '); kind = S.phase === 'rec' ? 'bad' : 'warn'; }
+    }
+  }
+  if (!msg && manualAlarm && manualAlarm.until > now) { msg = manualAlarm.msg; kind = manualAlarm.kind; }
+  a.classList.toggle('hidden', !msg);
+  a.classList.toggle('warn', kind === 'warn');
+  if (msg) a.textContent = msg;
+}
+function updateStats() {
+  const now = Date.now();
+  stats.win.push({ t: now, n: stats.lines });
+  while (stats.win.length && stats.win[0].t < now - 2000) stats.win.shift();
+  const w = stats.win, hz = w.length > 1 ? ((w[w.length - 1].n - w[0].n) / ((w[w.length - 1].t - w[0].t) / 1000)) : 0;
+  const fx = stats.fix ? ` · 센서 자동복구 하완 ${stats.fix[0]} 상완 ${stats.fix[1]}` : '';
+  $('stats').textContent = `${hz.toFixed(0)} Hz · seq ${lastSeq ?? '—'} · 손실 ${stats.gaps} · 리셋 ${stats.resets} · 깨진 줄 ${stats.bad}${fx}`;
+  $('rawView').textContent = rawTail.join('\n');
+}
+
+/* ============================ 이벤트 연결 ============================ */
+function ensureAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {} }
+function setMark(on) {
+  if (S.mark === on) return;
+  S.mark = on;
+  push({ k: 'ev', pc: Date.now(), name: on ? 'mark_on' : 'mark_off', label: S.take ? S.take.label : null, take: S.take ? S.take.take : null });
+  $('markInd').classList.toggle('hidden', !on);
+}
+$('srcSel').onchange = () => {
+  const ws = $('srcSel').value === 'ws';
+  $('wsUrl').classList.toggle('hidden', !ws); $('baud').classList.toggle('hidden', ws);
+};
+$('btnConnect').onclick = connect;
+$('btnTiltRef').onclick = () => {
+  const ids = [];
+  for (const id in tilt) { tilt[id].ref = tilt[id].ema.slice(); ids.push(id); }
+  if (plate._lastDeg != null) { plateRef = plate._lastDeg; ids.push('pl'); }
+  push({ k: 'ev', pc: Date.now(), name: 'tilt_ref', ids, ref: Object.fromEntries(Object.entries(tilt).map(([k, v]) => [k, v.ref])), plateRef });
+  $('tiltRefInfo').textContent = ids.length ? `기준 저장됨 (${new Date().toLocaleTimeString()})` : '데이터가 없어 저장 못 함';
+};
+$('btnDisconnect').onclick = disconnect;
+$('btnStart').onclick = () => { if (S.phase === 'review') retake(); else startTake(curStep()); };
+$('btnStop').onclick = () => finishTake(S.step && S.step.dur == null ? 'ok' : 'aborted');
+$('btnPrev').onclick = () => { commitReview(); S.phase = 'idle'; S.take = null; S.stepIdx = Math.max(0, S.stepIdx - 1); render(); };
+$('btnNext').onclick = () => { if (S.phase === 'review') reviewNext(); else { S.stepIdx = Math.min(steps.length - 1, S.stepIdx + 1); render(); } };
+$('btnNextRev').onclick = reviewNext;
+$('btnRetake').onclick = retake;
+$('btnVoid').onclick = () => { if (S.take) { S.take.status = 'void'; } reviewNext(); };
+$('btnFree').onclick = () => {
+  const label = $('freeLabel').value.trim().replace(/\s+/g, '_');
+  if (!label) { $('freeLabel').focus(); return; }
+  if (S.phase === 'prep' || S.phase === 'rec') return;
+  startTake({ id: label, title: '자유 녹화: ' + label, group: '자유 녹화', setup: 'Esc 또는 정지 버튼으로 끝냅니다.', dur: null, prep: 3 });
+};
+$('btnMark').addEventListener('pointerdown', () => setMark(true));
+['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => $('btnMark').addEventListener(ev, () => setMark(false)));
+$('seg').onchange = () => {
+  if (S.phase === 'prep' || S.phase === 'rec') return;
+  const cur = curStep() && curStep().id;
+  steps = buildSteps(Math.max(5, +$('seg').value || 15));
+  S.stepIdx = Math.max(0, steps.findIndex((s) => s.id === cur));
+  render();
+};
+['mSubject', 'mPlate', 'mMachine', 'mMount'].forEach((id) => $(id).addEventListener('change', saveSessionDoc));
+$('measure').addEventListener('change', commitReview);
+$('note').addEventListener('change', commitReview);
+$('btnSaveJsonl').onclick = saveJsonl;
+$('btnSaveCsv').onclick = saveCsv;
+$('btnNewSess').onclick = async () => {
+  if (S.phase === 'prep' || S.phase === 'rec') return;
+  if (rec.length && !confirm('새 세션을 시작할까요? 현재 세션은 브라우저에 남아 있고 아래 목록에서 다시 받을 수 있습니다. 파일로 저장했는지 확인하세요.')) return;
+  await flush();
+  sess = newSessionObj(); rec = []; takes = []; pending = [];
+  S.phase = 'idle'; S.take = null; S.step = null; S.stepIdx = 0;
+  stats.gaps = stats.resets = stats.bad = 0;
+  render(); renderSaved();
+};
+$('savedDetails').addEventListener('toggle', renderSaved);
+
+document.addEventListener('keydown', (e) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+  if (e.key === 'Escape') { if (S.phase === 'prep' || S.phase === 'rec') { e.preventDefault(); $('btnStop').click(); } return; }
+  if (e.key === 'Enter') {
+    if (typing && !(S.phase === 'review' && (e.target.id === 'measure' || e.target.id === 'note'))) return;
+    e.preventDefault();
+    if (S.phase === 'review') reviewNext();
+    else if (S.phase === 'idle') startTake(curStep());
+    return;
+  }
+  if (typing) return;
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) setMark(true); }
+  if (e.key === 'r' || e.key === 'R' || e.key === 'ㄱ') retake();
+});
+document.addEventListener('keyup', (e) => {
+  if (e.code !== 'Space') return;
+  if (!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) e.preventDefault(); // 포커스된 버튼이 눌리지 않게
+  setMark(false);
+});
+window.addEventListener('beforeunload', (e) => { flush(); if (rec.length) { e.preventDefault(); e.returnValue = ''; } });
+
+setInterval(tick, 50);
+setInterval(() => { drawCharts(); updateAlarm(); autoResetCheck(); }, 100);
+setInterval(updateStats, 500);
+setInterval(flush, 2000);
+
+(async () => {
+  try { db = await idbOpen(); } catch (e) { db = null; showAlarm('브라우저 자동 저장을 쓸 수 없습니다 — 파일로 자주 저장하세요', 'warn'); }
+  render();
+})();
+</script>
+</body>
+</html>

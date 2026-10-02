@@ -1,8 +1,9 @@
 // 피그마에 화면이 없어서 최소한의 폼만 둠
 import { useEffect, useState } from 'react'
-import type { ArmAxis, ConnectionState, InputSource, Settings } from '../types'
+import type { ConnectionState, InputSource, Settings } from '../types'
 import { Header, ConnectionBadge } from '../components/Header'
 import { SIMULATOR_URL } from '../config'
+import { serialSupported } from '../lib/source'
 import { SETTING_LIMITS } from '../hooks/useSettings'
 
 type Update = <K extends keyof Settings>(key: K, value: Settings[K]) => void
@@ -33,7 +34,7 @@ function NumberField(props: { label: string; hint?: string; value: number; unit?
         />
         {props.unit && <em>{props.unit}</em>}
       </span>
-      {!valid ? <small className="field-error">Enter a number between {min} and {max}</small> : props.hint && <small>{props.hint}</small>}
+      {!valid ? <small className="field-error">{min}~{max} 사이 숫자를 입력하세요</small> : props.hint && <small>{props.hint}</small>}
     </label>
   )
 }
@@ -48,57 +49,58 @@ export function SettingsPage(props: {
   const { settings: s, update, reset } = props
   return (
     <>
-      <Header title="Settings">
+      <Header title="설정">
         <ConnectionBadge state={props.connection} onConnect={props.onConnect} />
       </Header>
 
       <div className="settings-grid">
         <section className="card settings-card">
-          <h3>Exercise Goal</h3>
-          <NumberField label="Target reps per set" value={s.targetReps} unit="reps" limits={SETTING_LIMITS.targetReps} onChange={(v) => update('targetReps', v)} />
-          <NumberField label="Daily target reps" value={s.dailyTargetReps} unit="reps" limits={SETTING_LIMITS.dailyTargetReps} onChange={(v) => update('dailyTargetReps', v)} />
+          <h3>운동 목표</h3>
+          <NumberField label="세트당 목표" value={s.targetReps} unit="reps" limits={SETTING_LIMITS.targetReps} onChange={(v) => update('targetReps', v)} />
+          <NumberField label="하루 목표" value={s.dailyTargetReps} unit="reps" limits={SETTING_LIMITS.dailyTargetReps} onChange={(v) => update('dailyTargetReps', v)} />
           <NumberField
-            label="Count a rep after the board rises" value={s.repMinRangeDeg} unit="°" limits={SETTING_LIMITS.repMinRangeDeg} onChange={(v) => update('repMinRangeDeg', v)}
-            hint="From the bottom, then returns. Smaller movements are ignored"
+            label="반복 인정 각도" value={s.repMinRangeDeg} unit="°" limits={SETTING_LIMITS.repMinRangeDeg} onChange={(v) => update('repMinRangeDeg', v)}
+            hint="판이 바닥에서 이만큼 올라갔다 내려오면 1회. 작은 흔들림은 무시"
           />
         </section>
 
         <section className="card settings-card">
-          <h3>Alert Thresholds</h3>
+          <h3>경고 기준</h3>
           <NumberField
-            label="Arm not following: gap" value={s.armGapDeg} unit="°" limits={SETTING_LIMITS.armGapDeg} onChange={(v) => update('armGapDeg', v)}
-            hint="Change from the calibrated board–arm gap"
+            label="팔 불일치: 각도 차이" value={s.armGapDeg} unit="°" limits={SETTING_LIMITS.armGapDeg} onChange={(v) => update('armGapDeg', v)}
+            hint="기구 각도와 하완 기울기의 차이"
           />
-          <NumberField label="…lasting at least" value={s.armGapHoldMs} unit="ms" limits={SETTING_LIMITS.armGapHoldMs} onChange={(v) => update('armGapHoldMs', v)} />
+          <NumberField label="…지속 시간" value={s.armGapHoldMs} unit="ms" limits={SETTING_LIMITS.armGapHoldMs} onChange={(v) => update('armGapHoldMs', v)} />
           <NumberField
-            label="Compensation: torso tilt" value={s.torsoTiltDeg} unit="°" limits={SETTING_LIMITS.torsoTiltDeg} onChange={(v) => update('torsoTiltDeg', v)}
-            hint="Forward/back or sideways, from the reference posture"
+            label="상완 움직임" value={s.upperMoveDeg} unit="°" limits={SETTING_LIMITS.upperMoveDeg} onChange={(v) => update('upperMoveDeg', v)}
+            hint="기준 자세에서 상완이 움직인 각도"
           />
-          <NumberField label="…lasting at least" value={s.torsoHoldMs} unit="ms" limits={SETTING_LIMITS.torsoHoldMs} onChange={(v) => update('torsoHoldMs', v)} />
-          <small className="settings-note">Temporary values — retune with the real device</small>
+          <NumberField label="…지속 시간" value={s.upperHoldMs} unit="ms" limits={SETTING_LIMITS.upperHoldMs} onChange={(v) => update('upperHoldMs', v)} />
+          <NumberField
+            label="몸통 보상: 기울기" value={s.torsoTiltDeg} unit="°" limits={SETTING_LIMITS.torsoTiltDeg} onChange={(v) => update('torsoTiltDeg', v)}
+            hint="기준 자세에서 몸통이 기울어진 각도 (방향 무관)"
+          />
+          <NumberField label="…지속 시간" value={s.torsoHoldMs} unit="ms" limits={SETTING_LIMITS.torsoHoldMs} onChange={(v) => update('torsoHoldMs', v)} />
+          <small className="settings-note">임시값 — 실제 기기로 조정하세요</small>
         </section>
 
         <section className="card settings-card">
-          <h3>Device</h3>
+          <h3>기기</h3>
           <label className="field">
-            <span className="field-label">Input source</span>
+            <span className="field-label">입력 소스</span>
             <select className="select" value={s.source} onChange={(e) => update('source', e.target.value as InputSource)}>
-              <option value="simulator">Simulator ({SIMULATOR_URL})</option>
-              <option value="serial" disabled>USB Serial (Chrome / Edge) — not yet</option>
+              <option value="serial">USB 기기 (ESP32)</option>
+              <option value="simulator">시뮬레이터 ({SIMULATOR_URL})</option>
             </select>
+            {s.source === 'serial' && !serialSupported() ? (
+              <small className="field-error">이 브라우저는 USB 연결을 지원하지 않습니다. 데스크톱 Chrome 또는 Edge로 여세요.</small>
+            ) : (
+              <small>‘기기 연결’을 눌러 ESP32 포트(CP2102)를 고르세요. Arduino 시리얼 모니터는 먼저 닫아야 합니다.</small>
+            )}
           </label>
-          <label className="field">
-            <span className="field-label">Upper arm axis</span>
-            <select className="select" value={s.armAxis} onChange={(e) => update('armAxis', e.target.value as ArmAxis)}>
-              <option value="pitch">pitch</option>
-              <option value="roll">roll</option>
-              <option value="yaw">yaw</option>
-            </select>
-            <small>Confirm after attaching the IMU to the arm</small>
-          </label>
-          <small className="settings-note">Settings are saved in this browser</small>
+          <small className="settings-note">설정은 이 브라우저에 저장됩니다</small>
           <button className="btn btn-outline" onClick={reset}>
-            Reset to defaults
+            기본값으로 되돌리기
           </button>
         </section>
       </div>

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AlertKind, ChartSeries, ConnectionState, LiveActions, LiveView, Packet, SessionRecord, Settings } from '../types'
-import { WebSocketSource, type LinkState, type PacketSource } from '../lib/source'
+import { SerialSource, WebSocketSource, type LinkState, type PacketSource } from '../lib/source'
 import { LIVE_CHART_WINDOW_SEC, SIMULATOR_URL, UI_TICK_MS, STALE_MS, RECONNECT_GRACE_MS, MANUAL_CONNECT_MS } from '../config'
-import { loadZero, makeZero, packetToAngles, storeZero, type Angles, type Zero } from '../lib/angles'
+import { GravitySmoother, loadZero, makeZero, packetToAngles, storeZero, type Angles, type Gravity, type Zero } from '../lib/angles'
 import { ChartBuffer } from '../lib/chartBuffer'
 import { createJudge } from '../lib/judge'
 import { SessionRecorder } from '../lib/recorder'
@@ -18,6 +18,7 @@ export interface LiveStats {
   resets: number // seq/t_ms가 되돌아간 횟수 (기기 리셋)
   last: Packet | null
   armGap: number | null
+  upperMove: number | null
   torsoTilt: number | null
 }
 
@@ -35,31 +36,39 @@ function connectionOf(now: number, lastAt: number, manualUntil: number): Connect
   return 'disconnected'
 }
 
-const OFFLINE: Pick<LiveView, 'plate' | 'arm' | 'torso' | 'alert' | 'armAlert' | 'torsoAlert' | 'chart'> = {
+const OFFLINE: Pick<LiveView, 'plate' | 'arm' | 'upper' | 'torso' | 'alert' | 'armAlert' | 'upperAlert' | 'torsoAlert' | 'chart'> = {
   plate: { deg: null, status: 'NA' },
   arm: { deg: null, status: 'NA' },
+  upper: null,
   torso: { deg: null, status: 'NA' },
   alert: 'normal',
   armAlert: 'none',
+  upperAlert: 'none',
   torsoAlert: 'none',
-  chart: { t: [], plate: [], arm: [], torso: [] },
+  chart: { t: [], plate: [], arm: [], upper: [], torso: [] },
 }
 
 interface Snapshot {
   p: Packet
   at: number
+  g: Gravity
   angles: Angles
   alert: AlertKind
+  needsZero: boolean
   armGap: number | null
+  upperMove: number | null
   torsoTilt: number | null
 }
+
+/** 영점이 없거나, 상완 센서가 생겼는데 영점에 상완 기준이 없으면 다시 잡아야 함 */
+const zeroMissing = (z: Zero | null, p: Packet) => !z || (!!p.upper && !z.upper)
 
 /**
  * 대시보드·캘리브레이션 화면이 쓰는 실시간 데이터.
  * 패킷 → LiveView 변환은 이 훅 안에서만. 컴포넌트는 LiveView만 봄.
  *
- * [완료] 1) 입력단·파싱  2) 각도 3개  3) 연결 상태  4) 실시간 그래프  5) 영점·경고  6) 반복·세트  7) 세션 저장
- * [다음] SerialSource
+ * [완료] 1) 입력단·파싱  2) 각도  3) 연결 상태  4) 실시간 그래프  5) 영점·경고  6) 반복·세트  7) 세션 저장
+ *        8) 실기기 USB 시리얼 + 상완 센서 + 기울기 방식 각도 (2026-10-01)
  *
  * 세트·세션·반복·경고·원본 기록은 lib/recorder.ts. End Set 때 IndexedDB에 저장.
  * 끊겨도 세트는 계속(시간 흐름), 기기 리셋이 오면 자동 종료 + 다음 세트부터 새 세션.
@@ -70,6 +79,7 @@ export function useLiveData(settings: Settings): [LiveView, LiveActions, LiveSta
   const [zero, setZero] = useState<Zero | null>(loadZero)
   const srcRef = useRef<PacketSource | null>(null)
   const chartBuf = useRef(new ChartBuffer(LIVE_CHART_WINDOW_SEC))
+  const gravity = useRef(new GravitySmoother())
 
   // 패킷 콜백(50Hz)에서 최신 설정·영점·판정기를 쓰기 위한 ref
   const settingsRef = useRef(settings)
@@ -106,8 +116,10 @@ export function useLiveData(settings: Settings): [LiveView, LiveActions, LiveSta
   useEffect(() => {
     let src: PacketSource | null = null
     if (settings.source === 'simulator') src = new WebSocketSource(SIMULATOR_URL)
-    // TODO: settings.source === 'serial' → SerialSource (Web Serial, 버튼 클릭 필요)
+    else src = new SerialSource()
     srcRef.current = src
+    gravity.current.reset()
+    acc.current.lastSeq = acc.current.lastTMs = null
     if (!src) return
 
     src.start({
@@ -126,27 +138,30 @@ export function useLiveData(settings: Settings): [LiveView, LiveActions, LiveSta
         a.lastSeq = p.seq
         a.lastTMs = p.t_ms
 
-        const angles = packetToAngles(p, settingsRef.current, zeroRef.current)
+        const g = gravity.current.push(p)
+        const angles = packetToAngles(p, g, zeroRef.current)
         const j = judgeRef.current({
           tMs: p.t_ms,
           plateStatus: p.plate.status,
           armStatus: p.arm.status,
+          upperStatus: p.upper ? p.upper.status : null,
           torsoStatus: p.torso.status,
           plateDeg: angles.plate.deg,
           armDeg: angles.arm.deg,
-          torsoPitch: angles.torsoPitch,
-          torsoRoll: angles.torsoRoll,
+          upperDeg: angles.upper?.deg ?? null,
+          torsoDeg: angles.torso.deg,
         })
         // 영점 전에는 센서 이상만 알리고 자세 판정은 하지 않음 (기준 자세 없이는 의미 없음)
-        const alert: AlertKind = zeroRef.current || j.alert === 'sensor_fault' ? j.alert : 'normal'
-        a.snap = { p, at: recvAt, angles, alert, armGap: j.armGap, torsoTilt: j.torsoTilt }
+        const needsZero = zeroMissing(zeroRef.current, p)
+        const alert: AlertKind = !needsZero || j.alert === 'sensor_fault' ? j.alert : 'normal'
+        a.snap = { p, at: recvAt, g, angles, alert, needsZero, armGap: j.armGap, upperMove: j.upperMove, torsoTilt: j.torsoTilt }
 
         // 기록 (세트 진행 중일 때만 쌓임). 영점 전의 차이·기울기 값은 의미 없으므로 기록 안 함
-        const zeroed = zeroRef.current != null
         recRef.current.onSample({
           recvAt, tMs: p.t_ms, angles, alert,
-          armGap: zeroed ? j.armGap : null,
-          torsoTilt: zeroed ? j.torsoTilt : null,
+          armGap: needsZero ? null : j.armGap,
+          upperMove: needsZero ? null : j.upperMove,
+          torsoTilt: needsZero ? null : j.torsoTilt,
         })
         chartBuf.current.push(p.t_ms / 1000, angles)
       },
@@ -159,7 +174,7 @@ export function useLiveData(settings: Settings): [LiveView, LiveActions, LiveSta
 
   // 화면 갱신 틱: 최신 스냅샷 + 그래프 + 현재 시각(연결 상태 판단용)
   const [snap, setSnap] = useState<Snapshot | null>(null)
-  const [chart, setChart] = useState<ChartSeries>({ t: [], plate: [], arm: [], torso: [] })
+  const [chart, setChart] = useState<ChartSeries>({ t: [], plate: [], arm: [], upper: [], torso: [] })
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     let shown: Snapshot | null = null
@@ -176,7 +191,7 @@ export function useLiveData(settings: Settings): [LiveView, LiveActions, LiveSta
   }, [])
 
   // 수신 통계 (2Hz)
-  const [stats, setStats] = useState<LiveStats>({ link: 'closed', packets: 0, hz: 0, lastSeq: null, dropped: 0, resets: 0, last: null, armGap: null, torsoTilt: null })
+  const [stats, setStats] = useState<LiveStats>({ link: 'closed', packets: 0, hz: 0, lastSeq: null, dropped: 0, resets: 0, last: null, armGap: null, upperMove: null, torsoTilt: null })
   useEffect(() => {
     let prev = acc.current.packets
     let prevAt = performance.now()
@@ -188,30 +203,38 @@ export function useLiveData(settings: Settings): [LiveView, LiveActions, LiveSta
       prevAt = t
       setStats({
         link, hz, packets: a.packets, lastSeq: a.lastSeq, dropped: a.dropped, resets: a.resets,
-        last: a.snap?.p ?? null, armGap: a.snap?.armGap ?? null, torsoTilt: a.snap?.torsoTilt ?? null,
+        last: a.snap?.p ?? null, armGap: a.snap?.armGap ?? null, upperMove: a.snap?.upperMove ?? null, torsoTilt: a.snap?.torsoTilt ?? null,
       })
     }, 500)
     return () => clearInterval(id)
   }, [link])
 
   const connection = connectionOf(now, snap?.at ?? 0, manualUntil)
-  const lastZeroAt = zero?.at ?? null
+  // 상완 센서가 새로 생겼는데 영점에 상완 기준이 없으면 "다시 저장 필요"로 보여줌
+  const lastZeroAt = snap && snap.needsZero ? null : (zero?.at ?? null)
   const set = recRef.current.view(now)
   const view: LiveView =
     connection === 'connected' && snap
       ? {
           plate: snap.angles.plate,
           arm: snap.angles.arm,
+          upper: snap.angles.upper,
           torso: snap.angles.torso,
           alert: snap.alert,
           armAlert: snap.alert === 'mismatch' ? 'warning' : 'none',
+          upperAlert: snap.alert === 'upper_arm' ? 'warning' : 'none',
           torsoAlert: snap.alert === 'compensation' ? 'warning' : 'none',
           connection,
           chart,
           set,
           lastZeroAt,
         }
-      : { ...OFFLINE, connection, set, lastZeroAt }
+      : {
+          ...OFFLINE,
+          // 실기기는 상완 카드 자리를 유지 (연결될 때 레이아웃이 바뀌지 않게)
+          upper: settings.source === 'serial' ? { deg: null, status: 'NA' } : null,
+          connection, set, lastZeroAt,
+        }
 
   const actions: LiveActions = {
     connect: () => {
@@ -221,9 +244,9 @@ export function useLiveData(settings: Settings): [LiveView, LiveActions, LiveSta
     startSet,
     stopSet,
     saveZero: () => {
-      const p = acc.current.snap?.p
-      const z = p ? makeZero(p) : null
-      if (!z) return // 버튼은 세 센서가 모두 OK일 때만 활성화됨
+      const s = acc.current.snap
+      const z = s ? makeZero(s.p, s.g) : null
+      if (!z) return // 버튼은 모든 센서가 값이 있을 때만 활성화됨
       storeZero(z)
       zeroRef.current = z // 다음 패킷부터 바로 적용
       setZero(z)

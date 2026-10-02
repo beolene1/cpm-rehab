@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { fmtDeg } from '../lib/format'
 import type { SensorStatus } from '../types'
 
-type Tone = 'none' | 'warning-orange' | 'warning-red'
+type Tone = 'none' | 'warning-orange' | 'warning-red' | 'warning-purple'
 
 /** 상단 각도 카드 (Rehabilitation Angle / Upper Arm Angle / Torso Tilt) */
 export function AngleCard(props: {
@@ -25,7 +25,7 @@ export function AngleCard(props: {
         </span>
       </div>
       {tone !== 'none' && <span className="tone-dot" aria-hidden />}
-      {(na || weak) && <span className="sensor-tag">{na ? 'No signal' : status === 'WEAK' ? 'Weak signal' : 'Magnet too close'}</span>}
+      {(na || weak) && <span className="sensor-tag">{na ? '신호 없음' : status === 'WEAK' ? '자석 신호 약함' : '자석 너무 가까움'}</span>}
     </section>
   )
 }
