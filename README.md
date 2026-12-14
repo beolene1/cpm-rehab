@@ -17,6 +17,11 @@
 
 이 저장소에는 기구의 **소프트웨어**가 들어 있습니다: 웹 대시보드, 하드웨어 없이 개발하기 위한 신호 생성기, 실측 데이터 녹화 도구.
 
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="대시보드 시연: 캘리브레이션, 정상 운동, 센서 오류와 보상 동작 경고, 세션 결과" width="100%">
+  <br><sub>캘리브레이션 → 정상 운동 → 센서 오류 · 보상 동작 경고 → 세션 결과 (3배속) · <a href="docs/demo.mp4">전체 시연 영상 (3분)</a></sub>
+</p>
+
 <table>
   <tr>
     <td width="50%" align="center"><img src="docs/assets/device.jpg" alt="재활 운동기구 시제품" width="100%"></td>
